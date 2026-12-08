@@ -1,0 +1,134 @@
+// Client of the gateway HTTP API (see docs/openapi.json). Streaming uses fetch + SSE parsing
+// because EventSource cannot POST a JSON body.
+
+export interface Citation {
+  number: number
+  doc_id: string
+  text: string
+  parent_text: string | null
+  score: number
+  cited: boolean
+  metadata: Record<string, string>
+}
+
+export interface Plan {
+  original: string
+  rewritten: string
+  expansions: string[]
+  sub_questions: string[]
+}
+
+export type ConfidenceLabel = 'low' | 'medium' | 'high'
+
+export interface Sources {
+  citations: Citation[]
+  confidence: number
+  confidence_label: ConfidenceLabel
+  grounded: boolean
+}
+
+export interface AnswerBody {
+  answer: string
+  grounded: boolean
+  clarification: boolean
+  confidence: number
+  confidence_label: ConfidenceLabel
+  citations: Citation[]
+  plan: Plan
+  prompt: string
+  conversation_id: string
+}
+
+export interface DocumentStatus {
+  id: string
+  filename: string
+  doc_id: string
+  status: 'queued' | 'processing' | 'indexed' | 'failed'
+  chunks: number
+  error: string | null
+}
+
+export interface StreamHandlers {
+  plan(plan: Plan): void
+  sources(sources: Sources): void
+  token(text: string): void
+  done(answer: AnswerBody): void
+}
+
+export class ApiError extends Error {}
+
+async function failure(response: Response): Promise<ApiError> {
+  let detail = `HTTP ${response.status}`
+  try {
+    const body = (await response.json()) as { detail?: unknown }
+    if (typeof body.detail === 'string') detail = body.detail
+  } catch {
+    // not JSON: keep the status line
+  }
+  return new ApiError(detail)
+}
+
+/** Parse `event:` / `data:` blocks; returns the unparsed tail to prepend to the next chunk. */
+export function parseSse(buffer: string, emit: (event: string, data: unknown) => void): string {
+  const blocks = buffer.replace(/\r\n/g, '\n').split('\n\n')
+  const tail = blocks.pop() ?? ''
+  for (const block of blocks) {
+    let event = 'message'
+    const data: string[] = []
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim()
+      else if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
+    }
+    if (data.length) emit(event, JSON.parse(data.join('\n')))
+  }
+  return tail
+}
+
+export async function streamAnswer(
+  question: string,
+  conversationId: string | null,
+  handlers: StreamHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch('/v1/answers/stream', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify(conversationId ? { question, conversation_id: conversationId } : { question }),
+    signal,
+  })
+  if (!response.ok || !response.body) throw await failure(response)
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let finished = false
+  const emit = (event: string, data: unknown) => {
+    if (event === 'plan') handlers.plan(data as Plan)
+    else if (event === 'sources') handlers.sources(data as Sources)
+    else if (event === 'token') handlers.token((data as { text: string }).text)
+    else if (event === 'done') {
+      finished = true
+      handlers.done(data as AnswerBody)
+    } else if (event === 'error') throw new ApiError((data as { detail: string }).detail)
+  }
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer = parseSse(buffer + decoder.decode(value, { stream: true }), emit)
+  }
+  parseSse(buffer + '\n\n', emit)
+  if (!finished) throw new ApiError('The answer stream ended early.')
+}
+
+export async function uploadDocument(file: File): Promise<DocumentStatus> {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await fetch('/v1/documents', { method: 'POST', body: form })
+  if (!response.ok) throw await failure(response)
+  return (await response.json()) as DocumentStatus
+}
+
+export async function documentStatus(id: string): Promise<DocumentStatus> {
+  const response = await fetch(`/v1/documents/${encodeURIComponent(id)}`)
+  if (!response.ok) throw await failure(response)
+  return (await response.json()) as DocumentStatus
+}

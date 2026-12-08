@@ -35,6 +35,7 @@ from genai_platform.infrastructure.local.memory import (
     InMemoryVectorIndex,
 )
 from genai_platform.infrastructure.local.parsers import LocalParser
+from genai_platform.infrastructure.local.postgres import connect
 from genai_platform.infrastructure.local.prompts import YamlPromptRegistry
 from genai_platform.presentation.api import app as api
 from genai_platform.presentation.api.app import create_app
@@ -250,3 +251,19 @@ def test_api_composition_wires_ollama_locally(
     monkeypatch.setenv("CHAT_MODEL", "qwen3.5:4b")
     client = TestClient(composition.create())
     assert client.get("/healthz").json() == {"status": "ok", "model": "qwen3.5:4b"}
+
+
+def test_keyword_search_query_can_use_the_gin_index(database_url: str) -> None:
+    """The full-text predicate is index-backed: with seq scans off, Postgres serves it from the GIN.
+
+    (On the 575-row corpus the planner rightly prefers a scan; the point is the query shape.)"""
+    db = connect(database_url)
+    try:
+        db.run("SET enable_seqscan = off")
+        plan = db.run(
+            "EXPLAIN SELECT doc_id FROM chunks, to_tsquery('english', 'privacy | office') q"
+            " WHERE tsv @@ q"
+        )
+    finally:
+        db.close()
+    assert "chunks_tsv_gin" in "\n".join(row[0] for row in plan)

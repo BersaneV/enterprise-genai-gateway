@@ -90,7 +90,8 @@ def services(
         extractor=adapters.extractor,
         embedder=adapters.embedder,
         index=adapters.index,
-        chunker=STRATEGIES[collection],
+        # A collection outside the corpus ones (e.g. an isolated e2e run) chunks hierarchically.
+        chunker=STRATEGIES.get(collection, STRATEGIES[DEFAULT_COLLECTION]),
         collection=collection,
     )
     return answers, ingest
