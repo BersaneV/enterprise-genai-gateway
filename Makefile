@@ -1,7 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help install install-local doctor models up down migrate lint format typecheck arch test coverage coverage-strict infra check demo-ingest eval-local
+.PHONY: help install install-local doctor models up down migrate lint format typecheck arch test coverage coverage-strict infra check demo-ingest eval-local api web web-check eval-answers e2e openapi
 
 UV ?= uv
+WEB := apps/web
 CDK_VERSION := 2.1149.0
 CHECKOV_VERSION := 3.4.14
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo docker-compose)
@@ -9,7 +10,7 @@ MODELS := qwen3.5:4b gpt-oss:20b qwen3-embedding:0.6b qwen3-vl:4b mxbai-embed-la
 export DATABASE_URL ?= postgresql://genai:local-dev-only@127.0.0.1:5432/genai
 
 help: ## List targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
 install: ## Install Python dependencies (app + infra)
 	$(UV) sync --all-packages --locked
@@ -60,10 +61,32 @@ infra: ## cdk synth (cdk-nag fails on errors) + checkov
 	cd infra && npx --yes aws-cdk@$(CDK_VERSION) synth --quiet
 	$(UV) tool run checkov@$(CHECKOV_VERSION) -d infra/cdk.out --framework cloudformation --compact --quiet
 
-check: lint typecheck arch test coverage infra ## Everything CI runs
+$(WEB)/node_modules: $(WEB)/package-lock.json
+	cd $(WEB) && npm ci
+	@touch $@
+
+web-check: $(WEB)/node_modules ## Front: oxlint, tsc and Vitest
+	cd $(WEB) && npm run lint && npm run typecheck && npm test
+
+check: lint typecheck arch test coverage infra web-check ## Everything CI runs
 
 demo-ingest: migrate ## Ingest data/corpus with Ollama (needs make up, models, install-local)
 	$(UV) run python -m genai_platform.composition.ingestion ingest
 
 eval-local: demo-ingest ## Golden retrieval eval with qwen3-embedding; report in evals/reports/
 	$(UV) run python -m genai_platform.composition.ingestion eval evals/golden/slice-01.json
+
+api: migrate ## Run the API on :8000 (ENV=local: Ollama, pgvector, fastembed reranker)
+	$(UV) run uvicorn --factory genai_platform.composition.api:create --port 8000
+
+web: $(WEB)/node_modules ## Run the web app on :5173 (proxies /v1 to the API on :8000)
+	cd $(WEB) && npx vite --port 5173
+
+eval-answers: migrate ## Golden answers with the real model (needs demo-ingest); report in evals/reports/slice-02/
+	$(UV) run python -m genai_platform.composition.api eval evals/golden/slice-02.json
+
+e2e: migrate $(WEB)/node_modules ## Playwright journey on the local stack + Ollama; screenshots in evals/reports/slice-02/
+	cd $(WEB) && npx playwright test
+
+openapi: ## Regenerate docs/openapi.json from the app
+	UPDATE_OPENAPI=1 $(UV) run pytest -q --no-cov tests/test_rag_units.py -k openapi
