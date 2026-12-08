@@ -6,8 +6,7 @@ import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-
-# Static map instead of `mimetypes`, which reads the host's mime.types files (IO, and differs per OS).
+# Static map instead of `mimetypes`, which reads the host's mime.types files (IO, varies by OS).
 MEDIA_TYPES = {
     ".md": "text/markdown",
     ".markdown": "text/markdown",

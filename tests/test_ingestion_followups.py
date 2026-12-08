@@ -10,7 +10,9 @@ from botocore.stub import ANY, Stubber
 from doubles import CountingEmbedder, MemoryIndex, MemoryStore, NoEntities
 
 from genai_platform.application.ingestion import IngestDocument, IngestWorker, SyncCorpus
+from genai_platform.application.ports import Job
 from genai_platform.composition import ingestion as composition
+from genai_platform.domain import documents
 from genai_platform.domain.chunking import semantic_chunks
 from genai_platform.domain.documents import (
     DocumentMetadata,
@@ -71,8 +73,6 @@ class _Queue:
         self.jobs: list[Any] = []
 
     def enqueue(self, payload: Any) -> str:
-        from genai_platform.application.ports import Job
-
         self.jobs.append(Job(str(len(self.jobs)), payload, 1))
         return str(len(self.jobs))
 
@@ -137,6 +137,4 @@ def test_media_type_comes_from_a_static_map(uri: str, expected: str) -> None:
 
 
 def test_domain_does_not_import_mimetypes() -> None:
-    import genai_platform.domain.documents as documents
-
     assert "mimetypes" not in documents.__dict__

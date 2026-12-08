@@ -152,7 +152,11 @@ def test_worker_retries_transient_errors_and_drops_permanent_ones() -> None:
     )
     waits: list[float] = []
     worker = IngestWorker(
-        queue=queue, stores={"mem": store}, ingests=[ingest], backoff_seconds=0.5, sleep=waits.append
+        queue=queue,
+        stores={"mem": store},
+        ingests=[ingest],
+        backoff_seconds=0.5,
+        sleep=waits.append,
     )
     report = worker.run()["w"]
     assert queue.failed == ["1"], "transient error with attempts left goes back to the queue"
