@@ -1,0 +1,72 @@
+{
+  "date": "2026-12-08",
+  "embedder": "ollama/qwen3-embedding:0.6b",
+  "collections": {
+    "corpus-fixed": {
+      "k": 5,
+      "hit_rate": 1.0,
+      "mrr": 0.7555555555555556,
+      "ranks": {
+        "How many consecutive invalid logon attempts are allowed before the account is locked?": 2,
+        "Who do we notify within one hour of a SEV-1 customer data breach?": 2,
+        "Can I paste customer data into a public chatbot or generative AI assistant?": 1,
+        "How long do we keep job applicant resumes?": 1,
+        "What is the retention period for backup snapshots in the backup vault?": 1,
+        "Deadline to notify regulators after confirming a breach of personal data": 2,
+        "Retain audit records to support after-the-fact investigations of incidents": 2,
+        "Protect the confidentiality and integrity of transmitted information": 1,
+        "Conduct backups of user-level and system-level information": 1,
+        "Usage restrictions and configuration requirements for each type of remote access": 2,
+        "Employ the principle of least privilege for users and processes": 1,
+        "Monitor and scan for vulnerabilities in the system and hosted applications": 1,
+        "Install security-relevant software and firmware updates for flaw remediation": 2,
+        "Is mining cryptocurrency allowed on company hardware or cloud accounts?": 1,
+        "Which control covers identifier management in the identification and authentication family?": 3
+      }
+    },
+    "corpus-semantic": {
+      "k": 5,
+      "hit_rate": 1.0,
+      "mrr": 0.9,
+      "ranks": {
+        "How many consecutive invalid logon attempts are allowed before the account is locked?": 2,
+        "Who do we notify within one hour of a SEV-1 customer data breach?": 1,
+        "Can I paste customer data into a public chatbot or generative AI assistant?": 1,
+        "How long do we keep job applicant resumes?": 1,
+        "What is the retention period for backup snapshots in the backup vault?": 1,
+        "Deadline to notify regulators after confirming a breach of personal data": 1,
+        "Retain audit records to support after-the-fact investigations of incidents": 2,
+        "Protect the confidentiality and integrity of transmitted information": 1,
+        "Conduct backups of user-level and system-level information": 1,
+        "Usage restrictions and configuration requirements for each type of remote access": 1,
+        "Employ the principle of least privilege for users and processes": 1,
+        "Monitor and scan for vulnerabilities in the system and hosted applications": 1,
+        "Install security-relevant software and firmware updates for flaw remediation": 1,
+        "Is mining cryptocurrency allowed on company hardware or cloud accounts?": 1,
+        "Which control covers identifier management in the identification and authentication family?": 2
+      }
+    },
+    "corpus-hierarchical": {
+      "k": 5,
+      "hit_rate": 1.0,
+      "mrr": 0.9166666666666666,
+      "ranks": {
+        "How many consecutive invalid logon attempts are allowed before the account is locked?": 1,
+        "Who do we notify within one hour of a SEV-1 customer data breach?": 1,
+        "Can I paste customer data into a public chatbot or generative AI assistant?": 1,
+        "How long do we keep job applicant resumes?": 1,
+        "What is the retention period for backup snapshots in the backup vault?": 1,
+        "Deadline to notify regulators after confirming a breach of personal data": 1,
+        "Retain audit records to support after-the-fact investigations of incidents": 2,
+        "Protect the confidentiality and integrity of transmitted information": 1,
+        "Conduct backups of user-level and system-level information": 1,
+        "Usage restrictions and configuration requirements for each type of remote access": 1,
+        "Employ the principle of least privilege for users and processes": 1,
+        "Monitor and scan for vulnerabilities in the system and hosted applications": 1,
+        "Install security-relevant software and firmware updates for flaw remediation": 1,
+        "Is mining cryptocurrency allowed on company hardware or cloud accounts?": 1,
+        "Which control covers identifier management in the identification and authentication family?": 4
+      }
+    }
+  }
+}

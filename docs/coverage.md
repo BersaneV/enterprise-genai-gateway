@@ -24,18 +24,18 @@ Skill descriptions are short paraphrases; the official wording is in the guide.
 | 1.2.2 | Dynamic model selection and provider switching without code changes (AppConfig) | E | 5 | planned |  |
 | 1.2.3 | Resilience: circuit breakers, cross-Region inference, graceful degradation | E | 5 | planned |  |
 | 1.2.4 | FM customization lifecycle: LoRA adapters, model registry, rollback, retirement | E | 8 | planned |  |
-| 1.3.1 | Data validation workflows with quality metrics | E | 1 | planned |  |
-| 1.3.2 | Processing of text, image, audio and tabular data | E | 1 | planned |  |
+| 1.3.1 | Data validation workflows with quality metrics | E | 1 | done | `src/genai_platform/domain/quality.py` `tests/test_ingestion_units.py` |
+| 1.3.2 | Processing of text, image, audio and tabular data | E | 1 | done | `src/genai_platform/infrastructure/local/parsers.py` `src/genai_platform/infrastructure/local/docling.py` `tests/contract/test_parser_contract.py` |
 | 1.3.3 | Input formatting to model-specific request schemas | E | 2 | planned |  |
-| 1.3.4 | Input quality enhancement: entity extraction, normalization | E | 1 | planned |  |
-| 1.4.1 | Vector store architecture for semantic retrieval | E | 1 | planned |  |
-| 1.4.2 | Metadata framework: authorship, domain tags, versions | E | 1 | planned |  |
-| 1.4.3 | Scalable vector architecture: multi-index, hierarchical indexing | E | 1 | planned |  |
-| 1.4.4 | Connectors to document systems and wikis | E | 1 | planned |  |
-| 1.4.5 | Vector store maintenance: change detection, incremental sync | E | 1 | planned |  |
-| 1.5.1 | Document segmentation: fixed, semantic and hierarchical chunking | E | 1 | planned |  |
-| 1.5.2 | Embedding model selection and batch generation | E | 1 | planned |  |
-| 1.5.3 | Vector search deployment (pgvector, Knowledge Bases) | E | 1 | planned |  |
+| 1.3.4 | Input quality enhancement: entity extraction, normalization | E | 1 | done | `src/genai_platform/infrastructure/local/entities.py` `src/genai_platform/infrastructure/aws/comprehend.py` `tests/contract/test_entity_extractor_contract.py` `tests/test_ingestion_units.py` |
+| 1.4.1 | Vector store architecture for semantic retrieval | E | 1 | done | `db/migrations/versions/0001_ingestion.py` `src/genai_platform/infrastructure/local/pgvector.py` `tests/contract/test_vector_index_contract.py` |
+| 1.4.2 | Metadata framework: authorship, domain tags, versions | E | 1 | done | `src/genai_platform/domain/documents.py` `tests/contract/test_document_store_contract.py` `tests/test_ingestion_units.py` |
+| 1.4.3 | Scalable vector architecture: multi-index, hierarchical indexing | E | 1 | done | `src/genai_platform/composition/ingestion.py` `src/genai_platform/domain/chunking.py` `tests/oracle/test_chunking_properties.py` `tests/test_ingestion_units.py` |
+| 1.4.4 | Connectors to document systems and wikis | E | 1 | done | `src/genai_platform/infrastructure/local/wiki.py` `src/genai_platform/infrastructure/aws/s3.py` `tests/contract/test_document_store_contract.py` |
+| 1.4.5 | Vector store maintenance: change detection, incremental sync | E | 1 | done | `src/genai_platform/application/ingestion.py` `tests/oracle/test_incremental_sync.py` |
+| 1.5.1 | Document segmentation: fixed, semantic and hierarchical chunking | E | 1 | done | `src/genai_platform/domain/chunking.py` `tests/oracle/test_chunking_properties.py` `evals/reports/slice-01-retrieval.md` |
+| 1.5.2 | Embedding model selection and batch generation | E | 1 | done | `src/genai_platform/infrastructure/local/embedders.py` `src/genai_platform/infrastructure/aws/titan.py` `tests/contract/test_embedder_contract.py` `evals/reports/slice-01-retrieval.md` |
+| 1.5.3 | Vector search deployment (pgvector, Knowledge Bases) | E | 1 | done | `src/genai_platform/infrastructure/local/pgvector.py` `src/genai_platform/infrastructure/aws/s3vectors.py` `tests/contract/test_vector_index_contract.py` `tests/oracle/test_golden_retrieval.py` |
 | 1.5.4 | Hybrid keyword and vector search with reranking | E | 2 | planned |  |
 | 1.5.5 | Query expansion, decomposition and transformation | E | 2 | planned |  |
 | 1.5.6 | Retrieval exposed through function calling and MCP | E | 4 | planned |  |
@@ -71,7 +71,7 @@ Skill descriptions are short paraphrases; the official wording is in the guide.
 | 2.4.4 | Model routing: static, content-based and metrics-based | E | 5 | planned |  |
 | 2.5.1 | FM API interfaces: streaming, token limits, timeout retries | E | 2 | planned |  |
 | 2.5.2 | Accessible AI interfaces: UI components, OpenAPI | E | 2 | planned |  |
-| 2.5.3 | Business system enhancement: document processing, Bedrock Data Automation | E | 1 | planned |  |
+| 2.5.3 | Business system enhancement: document processing, Bedrock Data Automation | E | 1 | done | `src/genai_platform/infrastructure/aws/textract.py` `src/genai_platform/infrastructure/local/docling.py` `tests/contract/test_parser_contract.py` `tests/test_ingestion_units.py` |
 | 2.5.4 | Developer productivity with Amazon Q Developer | D | 10 | planned |  |
 | 2.5.5 | Advanced GenAI apps: agent orchestration, prompt chaining | E | 4 | planned |  |
 | 2.5.6 | Troubleshooting with log queries and FM call tracing | E | 6 | planned |  |

@@ -162,7 +162,7 @@ def test_sync_with_a_queue_enqueues_instead_of_ingesting() -> None:
     store.add(_doc("mem/a.md", "Some text that is long enough to be a document."))
     queue = _FlakyQueue([])
     sent: list[Mapping[str, str]] = []
-    queue.enqueue = lambda payload: sent.append(payload) or ""  # type: ignore[method-assign]
+    queue.enqueue = lambda payload: sent.append(payload) or ""  # type: ignore[method-assign,func-returns-value]
     index = MemoryIndex()
     ingest = IngestDocument(
         parser=TextParser(),
