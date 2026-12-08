@@ -10,6 +10,7 @@ from genai_platform.application.ports import (
     EntityExtractor,
     Job,
     JobQueue,
+    MetadataUpdatable,
     Parser,
     VectorIndex,
 )
@@ -37,6 +38,7 @@ class IngestReport:
     embedded: int
     deleted: int
     entities: int
+    refreshed: int
     quality: QualityReport
 
 
@@ -80,12 +82,14 @@ class IngestDocument:
         self._index, self._chunker, self._collection = index, chunker, collection
         self._batch_size = batch_size
 
+    @property
+    def collection(self) -> str:
+        return self._collection
+
     def execute(self, doc: SourceDocument) -> IngestReport:
         text = normalize(self._parser.parse(doc))
         quality = assess(doc, text)
         entities = self._extractor.extract(text)
-        # shortcut: the hash covers text only, so a metadata-only change is not re-indexed;
-        # re-ingest with a new collection or add metadata to the hash if that matters.
         chunks = [
             Chunk(doc.uri, chunk_hash(t, p), i, t, p, _metadata(doc, entities, t))
             for i, (t, p) in enumerate(_leaves(self._chunker(text)))
@@ -99,10 +103,22 @@ class IngestDocument:
                 self._collection,
                 [replace(c, vector=tuple(v)) for c, v in zip(batch, vectors, strict=True)],
             )
+        # Unchanged passages keep their vector but take the new version, content hash and entities.
+        kept = [c for c in chunks if c.chunk_hash in existing]
+        refreshed = 0
+        if kept and isinstance(self._index, MetadataUpdatable):
+            refreshed = self._index.update_metadata(self._collection, kept)
         stale = existing - {c.chunk_hash for c in chunks}
         deleted = self._index.delete(self._collection, doc.uri, stale) if stale else 0
         return IngestReport(
-            doc.uri, doc.media_type, len(chunks), len(new), deleted, len(entities), quality
+            doc.uri,
+            doc.media_type,
+            len(chunks),
+            len(new),
+            deleted,
+            len(entities),
+            refreshed,
+            quality,
         )
 
 
@@ -132,12 +148,18 @@ class SyncCorpus:
         self._store, self._ingest, self._index = store, ingest, index
         self._collection, self._queue = collection, queue
 
+    @property
+    def collection(self) -> str:
+        return self._collection
+
     def execute(self) -> SyncReport:
         report = SyncReport()
         uris = self._store.list_uris()
         for uri in uris:
             if self._queue:
-                self._queue.enqueue({"store": self._store.name, "uri": uri})
+                self._queue.enqueue(
+                    {"store": self._store.name, "uri": uri, "collection": self._collection}
+                )
                 report.queued += 1
                 continue
             try:
@@ -157,27 +179,35 @@ class SyncCorpus:
 
 
 class IngestWorker:
-    """Drains the queue; a job that keeps failing is dropped after MAX_ATTEMPTS and reported."""
+    """Drains a queue shared by several collections; each job goes to its collection's use case.
+
+    A job that keeps failing is dropped after MAX_ATTEMPTS and reported.
+    """
 
     def __init__(
-        self, *, queue: JobQueue, stores: Mapping[str, DocumentStore], ingest: IngestDocument
+        self,
+        *,
+        queue: JobQueue,
+        stores: Mapping[str, DocumentStore],
+        ingests: Sequence[IngestDocument],
     ) -> None:
-        self._queue, self._stores, self._ingest = queue, stores, ingest
+        self._queue, self._stores = queue, stores
+        self._ingests = {i.collection: i for i in ingests}
 
-    def run(self) -> SyncReport:
-        report = SyncReport()
+    def run(self) -> dict[str, SyncReport]:
+        reports: dict[str, SyncReport] = {c: SyncReport() for c in self._ingests}
         while (job := self._queue.claim()) is not None:
-            self._handle(job, report)
-        return report
+            self._handle(job, reports)
+        return reports
 
-    def _handle(self, job: Job, report: SyncReport) -> None:
-        uri = job.payload["uri"]
+    def _handle(self, job: Job, reports: dict[str, SyncReport]) -> None:
+        uri, collection = job.payload["uri"], job.payload.get("collection", "")
+        report = reports.setdefault(collection, SyncReport())
         try:
-            report.ingested.append(
-                self._ingest.execute(self._stores[job.payload["store"]].get(uri))
-            )
+            ingest = self._ingests[collection]
+            report.ingested.append(ingest.execute(self._stores[job.payload["store"]].get(uri)))
         except (UnsupportedFormatError, InvalidDocumentError, KeyError) as error:
-            report.failed[uri] = str(error)  # permanent: retrying cannot fix it
+            report.failed[uri] = f"{type(error).__name__}: {error}"  # permanent: no retry
         except Exception as error:
             if job.attempts < MAX_ATTEMPTS:
                 self._queue.fail(job)

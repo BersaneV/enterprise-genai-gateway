@@ -145,12 +145,12 @@ def test_worker_retries_transient_errors_and_drops_permanent_ones() -> None:
     )
     queue = _FlakyQueue(
         [
-            Job("1", {"store": "mem", "uri": "mem/a.md"}, 1),
-            Job("2", {"store": "mem", "uri": "mem/b.bin"}, 1),
-            Job("3", {"store": "mem", "uri": "mem/a.md"}, 3),
+            Job("1", {"store": "mem", "uri": "mem/a.md", "collection": "w"}, 1),
+            Job("2", {"store": "mem", "uri": "mem/b.bin", "collection": "w"}, 1),
+            Job("3", {"store": "mem", "uri": "mem/a.md", "collection": "w"}, 3),
         ]
     )
-    report = IngestWorker(queue=queue, stores={"mem": store}, ingest=ingest).run()
+    report = IngestWorker(queue=queue, stores={"mem": store}, ingests=[ingest]).run()["w"]
     assert queue.failed == ["1"], "transient error with attempts left goes back to the queue"
     assert queue.completed == ["2", "3"]
     assert set(report.failed) == {"mem/b.bin", "mem/a.md"}
@@ -176,7 +176,7 @@ def test_sync_with_a_queue_enqueues_instead_of_ingesting() -> None:
         store=store, ingest=ingest, index=index, collection="q", queue=queue
     ).execute()
     assert report.queued == 1
-    assert sent == [{"store": "mem", "uri": "mem/a.md"}]
+    assert sent == [{"store": "mem", "uri": "mem/a.md", "collection": "q"}]
     assert index.rows == {}
 
 

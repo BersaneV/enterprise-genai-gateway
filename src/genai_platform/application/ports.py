@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from genai_platform.domain.documents import Chunk, Entity, SearchHit, SourceDocument
 
@@ -51,6 +51,15 @@ class VectorIndex(Protocol):
         ...
 
     def search(self, collection: str, vector: Sequence[float], k: int) -> list[SearchHit]: ...
+
+
+@runtime_checkable
+class MetadataUpdatable(Protocol):
+    """Optional VectorIndex capability: rewrite stored chunk metadata without re-embedding."""
+
+    def update_metadata(self, collection: str, chunks: Sequence[Chunk]) -> int:
+        """Update metadata and ordinal of the chunks that exist; return how many changed."""
+        ...
 
 
 @dataclass(frozen=True)
