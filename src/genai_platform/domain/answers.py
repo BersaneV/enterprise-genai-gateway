@@ -42,7 +42,7 @@ class Citation:
     parent_text: str | None
     score: float  # rerank relevance in [0, 1]
     metadata: Mapping[str, str]
-    cited: bool = False  # the model referenced [n] in its answer
+    cited: bool = False  # sent to the model as context (it fit in the token budget)
 
 
 @dataclass(frozen=True)
@@ -54,9 +54,9 @@ class QueryPlan:
 
     @property
     def queries(self) -> list[str]:
-        """Every query to search, rewritten first, without duplicates."""
+        """Every query to search, the user's own words first, without duplicates."""
         seen: dict[str, None] = {}
-        for q in (self.rewritten, *self.expansions, *self.sub_questions):
+        for q in (self.original, self.rewritten, *self.expansions, *self.sub_questions):
             if q.strip():
                 seen.setdefault(q.strip(), None)
         return list(seen)
@@ -125,12 +125,6 @@ def sigmoid(x: float) -> float:
 
 def confidence_label(confidence: float) -> str:
     return "high" if confidence >= 0.7 else "medium" if confidence >= 0.4 else "low"  # noqa: PLR2004
-
-
-def cited_numbers(text: str) -> set[int]:
-    """[n] and [n, m] markers in a model answer."""
-    groups = re.findall(r"\[([\d,\s]+)\]", text)
-    return {int(n) for group in groups for n in re.findall(r"\d+", group)}
 
 
 def estimate_tokens(text: str) -> int:

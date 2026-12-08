@@ -1,0 +1,53 @@
+{
+    "answer": "You must page the incident commander immediately and notify the privacy office within one hour of a confirmed SEV-1 breach [1]. This notification requirement applies specifically to incidents involving a confirmed breach of customer data or ransomware on production systems. No other parties are mandated for this specific one-hour window in the provided sources.",
+    "grounded": true,
+    "clarification": false,
+    "confidence": 0.99,
+    "confidence_label": "high",
+    "citations": [
+        {
+            "number": 1,
+            "doc_id": "files/policies/incident-response-runbook.md",
+            "text": "## Severity levels\n\n- **SEV-1**: confirmed breach of customer data or ransomware on production. Page the incident commander immediately and notify the privacy office within one hour.\n- **SEV-2**: suspected compromise of a single workstation or credential. Open a ticket and contain within four hours.\n- **SEV-3**: policy violation without data exposure. Handle within two business days.",
+            "parent_text": "## Severity levels\n\n- **SEV-1**: confirmed breach of customer data or ransomware on production. Page the incident commander immediately and notify the privacy office within one hour.\n- **SEV-2**: suspected compromise of a single workstation or credential. Open a ticket and contain within four hours.\n- **SEV-3**: policy violation without data exposure. Handle within two business days.",
+            "score": 0.99,
+            "cited": true,
+            "metadata": {
+                "author": "Marisol Quenby",
+                "domain": "incident-response",
+                "version": "5.2",
+                "entities": "",
+                "media_type": "text/markdown",
+                "content_hash": "d53176032231cc905fb31de7402328080ca5a605a857586c117e3d6629180c7d"
+            }
+        },
+        {
+            "number": 2,
+            "doc_id": "files/policies/incident-response-runbook.md",
+            "text": "## External reporting\n\nCustomer notification letters require approval from the privacy officer and legal counsel. Regulators must be notified within 72 hours of confirming a breach of personal data.",
+            "parent_text": "## External reporting\n\nCustomer notification letters require approval from the privacy officer and legal counsel. Regulators must be notified within 72 hours of confirming a breach of personal data.",
+            "score": 0.772,
+            "cited": true,
+            "metadata": {
+                "author": "Marisol Quenby",
+                "domain": "incident-response",
+                "version": "5.2",
+                "entities": "",
+                "media_type": "text/markdown",
+                "content_hash": "d53176032231cc905fb31de7402328080ca5a605a857586c117e3d6629180c7d"
+            }
+        }
+    ],
+    "plan": {
+        "original": "Who do we notify within one hour of a SEV-1 customer data breach?",
+        "rewritten": "SEV-1 customer data breach notification timeline",
+        "expansions": [
+            "NIST SP 800-53 security incident reporting requirements",
+            "SEV-1 data breach response procedures"
+        ],
+        "sub_questions": []
+    },
+    "prompt": "rag-answer@1.0.0",
+    "conversation_id": "d557559401994e4a854259b9ecf26931",
+    "model": "qwen3.5:4b"
+}

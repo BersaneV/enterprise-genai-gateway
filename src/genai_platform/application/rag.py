@@ -1,6 +1,8 @@
 """AnswerQuestion: plan the query, retrieve (hybrid + RRF), rerank, prompt, generate, cite.
 
-Citations always come from retrieval: the model only decides which [n] it references.
+Citations always come from retrieval, never from the model's text: the model only writes [n]
+markers that point at them. Sources are final before generation starts, so a stream can show them
+first and the final answer carries the same list.
 """
 
 from __future__ import annotations
@@ -32,7 +34,6 @@ from genai_platform.domain.answers import (
     Message,
     PromptTemplate,
     QueryPlan,
-    cited_numbers,
     clarification_needed,
     numbered_context,
     reciprocal_rank_fusion,
@@ -41,7 +42,7 @@ from genai_platform.domain.documents import SearchHit
 
 ANSWER_PROMPT = "rag-answer"
 PLANNER_PROMPT = "query-planner"
-MAX_QUERIES = 5
+MAX_QUERIES = 6
 log = logging.getLogger(__name__)
 
 
@@ -175,7 +176,10 @@ class AnswerQuestion:
             return Answer(CLARIFY, (), 0.0, False, plan, clarification=True)
         plan = self._plan(question, history)
         hits = self._retrieve(plan)
-        ranked = self._reranker.rerank(plan.rewritten, [h.text for h in hits], self._top_k)
+        # Rerank against the user's words; the rewrite is only needed to resolve a follow-up.
+        # (Measured: reranking on the rewrite dropped a correct passage from 0.99 to 0.01.)
+        target = plan.rewritten if history else question
+        ranked = self._reranker.rerank(target, [h.text for h in hits], self._top_k)
         kept = [(hits[i], score) for i, score in ranked if score >= self._min_relevance]
         if not kept:
             best = max((score for _, score in ranked), default=0.0)
@@ -185,9 +189,11 @@ class AnswerQuestion:
             for n, (h, score) in enumerate(kept, 1)
         )
         template = self._prompts.get(ANSWER_PROMPT)
-        prompt = template.render(
-            context=numbered_context(citations, self._max_context), question=question
+        context = numbered_context(citations, self._max_context)
+        citations = tuple(
+            replace(c, cited=f"[{c.number}] {c.doc_id}\n" in context) for c in citations
         )
+        prompt = template.render(context=context, question=question)
         messages = (*history, Message("user", prompt))
         log.info("prompt_used %s collection=%s", template.ref, self._collection)
         return _Prepared(plan, citations, citations[0].score, template, messages)
@@ -228,10 +234,13 @@ class AnswerQuestion:
     def _finish(self, prepared: _Prepared, text: str) -> Answer:
         if NO_EVIDENCE_MARKER in text:
             return Answer(NO_EVIDENCE, (), prepared.confidence, False, prepared.plan)
-        cited = cited_numbers(text)
-        citations = tuple(replace(c, cited=c.number in cited) for c in prepared.citations)
         return Answer(
-            text.strip(), citations, prepared.confidence, True, prepared.plan, prepared.template.ref
+            text.strip(),
+            prepared.citations,
+            prepared.confidence,
+            True,
+            prepared.plan,
+            prepared.template.ref,
         )
 
     def _remember(self, conversation_id: str | None, question: str, answer: Answer) -> Answer:

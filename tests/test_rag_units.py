@@ -1,0 +1,252 @@
+"""Slice 2 units: query planning, RRF, token budget, retries, prompt audit, composition, OpenAPI."""
+
+from __future__ import annotations
+
+import json
+import os
+from collections.abc import Iterator
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+import pytest
+from doubles_rag import OverlapReranker, ScriptedLLM
+from fastapi.testclient import TestClient
+
+from genai_platform.application.ingestion import IngestDocument
+from genai_platform.application.ports import LLMTimeoutError
+from genai_platform.application.rag import AnswerQuestion, DoneEvent, TokenEvent, parse_plan
+from genai_platform.composition import api as composition
+from genai_platform.domain.answers import (
+    Citation,
+    Message,
+    QueryPlan,
+    clarification_needed,
+    confidence_label,
+    numbered_context,
+    reciprocal_rank_fusion,
+)
+from genai_platform.domain.chunking import hierarchical_chunks
+from genai_platform.domain.documents import DocumentMetadata, SourceDocument
+from genai_platform.infrastructure.local.embedders import HashingEmbedder
+from genai_platform.infrastructure.local.entities import RegexEntityExtractor
+from genai_platform.infrastructure.local.memory import (
+    InMemoryConversationStore,
+    InMemoryVectorIndex,
+)
+from genai_platform.infrastructure.local.parsers import LocalParser
+from genai_platform.infrastructure.local.prompts import YamlPromptRegistry
+from genai_platform.presentation.api import app as api
+from genai_platform.presentation.api.app import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+RUNBOOK = "files/policies/incident-response-runbook.md"
+
+
+class _PlanningLLM(ScriptedLLM):
+    """Answers the planner with JSON and the answer prompt with the scripted reply."""
+
+    def complete(self, messages, *, system, max_tokens, temperature=0.0):  # type: ignore[no-untyped-def]
+        done = super().complete(messages, system=system, max_tokens=max_tokens)
+        if "search queries" in system:
+            plan = {
+                "rewritten": "Who must be notified within one hour of a SEV-1 breach?",
+                "expansions": ["privacy office notification SEV-1"],
+                "sub_questions": [],
+            }
+            return type(done)(json.dumps(plan), 1, 1, "end_turn")
+        return done
+
+
+def _answers(
+    llm: ScriptedLLM, **kwargs: object
+) -> tuple[AnswerQuestion, InMemoryConversationStore]:
+    index, embedder, store = InMemoryVectorIndex(), HashingEmbedder(), InMemoryConversationStore()
+    ingest = IngestDocument(
+        parser=LocalParser(),
+        extractor=RegexEntityExtractor(),
+        embedder=embedder,
+        index=index,
+        chunker=partial(hierarchical_chunks, parent_size=2000, child_size=400),
+        collection="u",
+    )
+    data = (ROOT / "data" / "corpus" / RUNBOOK).read_bytes()
+    ingest.execute(SourceDocument(RUNBOOK, data, DocumentMetadata("Larkspur", "policies", "1")))
+    answers = AnswerQuestion(
+        llm=llm,
+        embedder=embedder,
+        index=index,
+        reranker=OverlapReranker(),
+        prompts=YamlPromptRegistry(ROOT / "prompts"),
+        conversations=store,
+        collection="u",
+        **kwargs,  # type: ignore[arg-type]
+    )
+    return answers, store
+
+
+def test_parse_plan_reads_json_and_falls_back() -> None:
+    raw = (
+        'Sure! {"rewritten": " AC-7 lockout ", "expansions": ["a", 3, "b", "c", "d"],'
+        ' "sub_questions": "x"}'
+    )
+    assert parse_plan("q?", raw) == QueryPlan("q?", "AC-7 lockout", ("a", "b", "c"), ())
+    for broken in ["no json here", "{not json}", "[1, 2]", '{"rewritten": ""}']:
+        assert parse_plan("q?", broken) == QueryPlan("q?", "q?")
+
+
+def test_plan_queries_keep_the_question_first_without_duplicates() -> None:
+    plan = QueryPlan("q", "r", ("e", "r"), ("s", " "))
+    assert plan.queries == ["q", "r", "e", "s"]
+
+
+def test_rrf_rewards_agreement_between_rankings() -> None:
+    fused = reciprocal_rank_fusion([["a", "b", "c"], ["b", "c", "a"], ["b"]], k=60)
+    assert [key for key, _ in fused] == ["b", "a", "c"]
+    assert fused[0][1] == pytest.approx(1 / 62 + 1 / 61 + 1 / 61)
+
+
+def test_context_respects_the_token_budget_and_sends_shared_parents_once() -> None:
+    parent = "P" * 400
+    cites = [
+        Citation(n, "d.md", f"leaf {n}", parent if n < 3 else None, 0.9, {}) for n in (1, 2, 3)
+    ]
+    full = numbered_context(cites, max_tokens=10_000)
+    assert full.count(parent) == 1
+    assert "[2] d.md\nleaf 2" in full
+    assert "[3] d.md\nleaf 3" in full
+    tight = numbered_context(cites, max_tokens=50)
+    assert "[1] d.md" in tight, "the best passage is always kept"
+    assert "[2]" not in tight
+
+
+def test_clarification_rule() -> None:
+    assert clarification_needed("What about it?", [])
+    assert clarification_needed("passwords", [])
+    assert not clarification_needed("password length rules", [])
+    assert not clarification_needed("What about it?", [Message("user", "AC-7 lockout?")])
+
+
+@pytest.mark.parametrize(("score", "label"), [(0.95, "high"), (0.5, "medium"), (0.1, "low")])
+def test_confidence_label(score: float, label: str) -> None:
+    assert confidence_label(score) == label
+
+
+def test_planner_output_drives_retrieval_and_is_reported() -> None:
+    llm = _PlanningLLM("Notify the privacy office [1].")
+    answers, _ = _answers(llm)
+    answer = answers.execute("Who do we notify within one hour of a SEV-1 customer data breach?")
+    assert answer.plan.rewritten.startswith("Who must be notified")
+    assert answer.plan.expansions == ("privacy office notification SEV-1",)
+    assert "search queries" in llm.calls[0]["system"]
+    assert llm.calls[0]["max_tokens"] == 256
+
+
+def test_prompt_version_is_recorded_with_each_answer_for_audit() -> None:
+    answers, store = _answers(ScriptedLLM("Notify the privacy office [1]."))
+    answer = answers.execute("Who do we notify within one hour of a SEV-1 breach?", "conv-1")
+    assert answer.prompt.startswith("rag-answer@")
+    user, assistant = store.history("conv-1")
+    assert user == Message("user", "Who do we notify within one hour of a SEV-1 breach?")
+    assert assistant.prompt == answer.prompt
+
+
+def test_follow_up_is_reranked_on_the_rewrite_and_sees_history() -> None:
+    llm = _PlanningLLM("Notify [1].")
+    answers, _ = _answers(llm)
+    answers.execute("Who do we notify within one hour of a SEV-1 breach?", "c")
+    answer = answers.execute("And within which time?", "c")
+    assert answer.grounded
+    assert [m.role for m in llm.calls[-1]["messages"]] == ["user", "assistant", "user"]
+
+
+def test_timeouts_back_off_exponentially_then_give_up() -> None:
+    waits: list[float] = []
+    answers, _ = _answers(ScriptedLLM(timeouts=10**6), sleep=waits.append, backoff_seconds=0.5)
+    with pytest.raises(LLMTimeoutError):
+        answers.execute("Who do we notify within one hour of a SEV-1 breach?")
+    assert waits == [0.5, 1.0, 0.5, 1.0], "planner and answer: 3 attempts each, doubling waits"
+
+
+def test_stream_retries_a_timeout_before_the_first_token() -> None:
+    flaky = ScriptedLLM("Notify the privacy office [1].")
+    answers, _ = _answers(flaky, sleep=lambda _: None)
+    original, late = flaky.stream, [True]
+
+    def stream_late_once(*args: Any, **kwargs: Any) -> Iterator[str]:
+        if late.pop() if late else False:
+            raise LLMTimeoutError("late")
+        yield from original(*args, **kwargs)
+
+    flaky.stream = stream_late_once  # type: ignore[method-assign]
+    events = list(answers.stream("Who do we notify within one hour of a SEV-1 breach?"))
+    assert "".join(e.text for e in events if isinstance(e, TokenEvent)) == flaky.reply
+    assert isinstance(events[-1], DoneEvent)
+    assert events[-1].answer.text == flaky.reply
+    assert not late, "the first stream attempt timed out and was retried"
+
+
+def test_model_saying_no_evidence_is_not_grounded() -> None:
+    answers, _ = _answers(ScriptedLLM("NO_EVIDENCE"))
+    answer = answers.execute("Who do we notify within one hour of a SEV-1 breach?")
+    assert not answer.grounded
+    assert answer.citations == ()
+
+
+def _app_client() -> TestClient:
+    answers, _ = _answers(ScriptedLLM())
+    ingest = IngestDocument(
+        parser=LocalParser(),
+        extractor=RegexEntityExtractor(),
+        embedder=HashingEmbedder(),
+        index=InMemoryVectorIndex(),
+        chunker=partial(hierarchical_chunks, parent_size=2000, child_size=400),
+        collection="u",
+    )
+    return TestClient(create_app(answers=answers, ingest=ingest))
+
+
+def test_committed_openapi_matches_the_app() -> None:
+    """docs/openapi.json is the published contract; `make openapi` regenerates it."""
+    spec = _app_client().get("/openapi.json").json()
+    path = ROOT / "docs" / "openapi.json"
+    if os.environ.get("UPDATE_OPENAPI"):
+        path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    assert json.loads(path.read_text(encoding="utf-8")) == spec
+    stream = spec["paths"]["/v1/answers/stream"]["post"]["responses"]["200"]["content"]
+    assert "text/event-stream" in stream
+
+
+def test_upload_rejects_oversized_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 10)
+    response = _app_client().post("/v1/documents", files={"file": ("big.md", b"x" * 11)})
+    assert response.status_code == 413
+
+
+def test_api_composition_wires_bedrock_in_aws(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key, value in {
+        "ENV": "aws",
+        "AWS_DEFAULT_REGION": "us-east-1",
+        "AWS_ACCESS_KEY_ID": "x",
+        "AWS_SECRET_ACCESS_KEY": "x",
+        "CORPUS_BUCKET": "corpus",
+        "VECTOR_BUCKET": "vectors",
+        "INGEST_QUEUE_URL": "https://sqs.us-east-1.amazonaws.com/123456789012/ingest",
+        "RERANK_MODEL_ARN": "arn:aws:bedrock:us-east-1::foundation-model/cohere.rerank-v3-5:0",
+        "PROMPT_ID_RAG_ANSWER": "P1",
+        "PROMPT_ID_QUERY_PLANNER": "P2",
+        "CONVERSATIONS_TABLE": "conversations",
+        "BEDROCK_MODEL_ID": "amazon.nova-lite-v1:0",
+    }.items():
+        monkeypatch.setenv(key, value)
+    client = TestClient(composition.create())
+    assert client.get("/healthz").json() == {"status": "ok", "model": "amazon.nova-lite-v1:0"}
+
+
+def test_api_composition_wires_ollama_locally(
+    database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ENV", "local")
+    monkeypatch.setenv("CHAT_MODEL", "qwen3.5:4b")
+    client = TestClient(composition.create())
+    assert client.get("/healthz").json() == {"status": "ok", "model": "qwen3.5:4b"}
