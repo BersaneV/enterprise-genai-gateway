@@ -94,7 +94,7 @@ describe('chat', () => {
     const user = await ask(plan.original)
 
     expect(await screen.findByText(/notify the privacy office within one hour/i)).toBeInTheDocument()
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toContain('/v1/answers/stream')
     expect(JSON.parse(String(init.body))).toMatchObject({ question: plan.original })
 
