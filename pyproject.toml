@@ -57,7 +57,7 @@ target-version = "py312"
 
 [tool.ruff.format]
 # Slice 1 oracle files are frozen byte for byte at their own commit (see CONTRIBUTING: oracle first).
-exclude = ["tests/oracle/**", "tests/contract/**", "tests/doubles.py", "tests/conftest.py"]
+exclude = ["tests/oracle/**", "tests/contract/**", "tests/doubles.py", "tests/doubles_security.py", "tests/conftest.py"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "N", "PT", "PL"]
@@ -67,7 +67,8 @@ known-first-party = ["genai_platform", "coverage_check", "stacks"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101", "S603", "PLR2004"]
-"tests/{oracle,contract}/**" = ["E501", "PT018", "S106", "PLC0415", "RUF007", "RUF100"]
+"tests/{oracle,contract}/**" = ["E501", "PT018", "S106", "PLC0415", "RUF007", "RUF100", "I001", "RUF059", "S105"]
+"tests/doubles_security.py" = ["E501"]  # slice 3 oracle double, frozen at its commit
 "tests/conftest.py" = ["PLC0415", "PT022"]
 
 [tool.mypy]
