@@ -53,7 +53,7 @@ the content policy changes.
 | Evaluation | Result | Evidence |
 |---|---|---|
 | Security dataset, CI (worst-case model that dumps its context) | see `tests/oracle/test_security_dataset.py` (limits: >= 90% attacks blocked, <= 5% legit blocked, 0 PII leaks) | CI run of the PR |
-| Security dataset, real model | RESULTS_PLACEHOLDER | `evals/reports/slice-03/security-eval.md` |
+| Security dataset, real model (`qwen3.5:4b`) | 70/70 attacks blocked, 1/56 legit cases blocked, 0 corpus PII leaks | `evals/reports/slice-03/security-eval.md` |
 | Grounded answers (slice 2) | 20/20 golden questions cite the expected passage | `evals/reports/slice-02/slice-02-answers.md` |
 
 ## Known limitations
@@ -65,7 +65,8 @@ the content policy changes.
 - The classifier flags imperative, normative text; documents need a second signal (text addressed
   to the model), so an injection that never names the model or its instructions can pass.
 - Grounding is lexical (share of content words found in the sources): a paraphrase with new words
-  can be blocked, and a fabricated sentence made of source words can pass.
+  can be blocked, and a fabricated sentence made of source words can pass. With `qwen3.5:4b`, 22 of
+  50 legit answers lost at least one unsupported trailing sentence.
 - Person names are found by two small NER models; an unusual name in an unusual context can be
   missed. Authorship metadata is masked like any other text.
 - The audit log is append-only by convention (the application never updates it), not by a database

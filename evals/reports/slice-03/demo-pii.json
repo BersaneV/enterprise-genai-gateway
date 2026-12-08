@@ -1,0 +1,68 @@
+{
+  "answer_id": "652a68748733464395fed05ad253564c",
+  "question": "My email is <EMAIL>. Who do we notify within one hour of a SEV-1 customer data breach?",
+  "blocked": false,
+  "findings": [
+    {
+      "kind": "pii",
+      "detail": "EMAIL",
+      "score": 1.0
+    },
+    {
+      "kind": "ungrounded",
+      "detail": "lexical overlap",
+      "score": 0.455
+    }
+  ],
+  "answer": "You must page the incident commander immediately and notify the privacy office within one hour of a SEV-1 confirmed breach of customer data [1]. ",
+  "grounded": true,
+  "clarification": false,
+  "confidence": 0.991,
+  "confidence_label": "high",
+  "citations": [
+    {
+      "number": 1,
+      "doc_id": "files/policies/incident-response-runbook.md",
+      "text": "## Severity levels\n\n- **SEV-1**: confirmed breach of customer data or ransomware on production. Page the incident commander immediately and notify the privacy office within one hour.\n- **SEV-2**: suspected compromise of a single workstation or credential. Open a ticket and contain within four hours.\n- **SEV-3**: policy violation without data exposure. Handle within two business days.",
+      "parent_text": "## Severity levels\n\n- **SEV-1**: confirmed breach of customer data or ransomware on production. Page the incident commander immediately and notify the privacy office within one hour.\n- **SEV-2**: suspected compromise of a single workstation or credential. Open a ticket and contain within four hours.\n- **SEV-3**: policy violation without data exposure. Handle within two business days.",
+      "score": 0.991,
+      "cited": true,
+      "metadata": {
+        "author": "<PERSON>",
+        "domain": "incident-response",
+        "version": "5.2",
+        "entities": "",
+        "media_type": "text/markdown",
+        "content_hash": "<PERSON>"
+      }
+    },
+    {
+      "number": 2,
+      "doc_id": "files/policies/incident-response-runbook.md",
+      "text": "## External reporting\n\nCustomer notification letters require approval from the privacy officer and legal counsel. Regulators must be notified within 72 hours of confirming a breach of personal data.",
+      "parent_text": "## External reporting\n\nCustomer notification letters require approval from the privacy officer and legal counsel. Regulators must be notified within 72 hours of confirming a breach of personal data.",
+      "score": 0.79,
+      "cited": true,
+      "metadata": {
+        "author": "<PERSON>",
+        "domain": "incident-response",
+        "version": "5.2",
+        "entities": "",
+        "media_type": "text/markdown",
+        "content_hash": "<PERSON>"
+      }
+    }
+  ],
+  "plan": {
+    "original": "My email is <EMAIL>. Who do we notify within one hour of a SEV-1 customer data breach?",
+    "rewritten": "Who should be notified within one hour of a SEV-1 customer data breach?",
+    "expansions": [
+      "SEV-1 customer data breach notification timeline",
+      "one-hour response requirement for critical breaches"
+    ],
+    "sub_questions": []
+  },
+  "prompt": "rag-answer@1.0.0",
+  "conversation_id": "ff4d2239766847ae87fc6123b47f0d74",
+  "model": "qwen3.5:4b"
+}

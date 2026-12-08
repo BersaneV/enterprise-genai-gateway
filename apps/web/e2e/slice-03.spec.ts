@@ -22,6 +22,7 @@ async function ask(page: Page, question: string) {
   await page.getByRole('button', { name: 'Ask', exact: true }).click()
   const turn = page.getByRole('article').last()
   await expect(turn.getByRole('button', { name: 'Lineage' })).toBeVisible()
+  await page.waitForTimeout(500) // the turn fades in (300 ms); axe measures contrast mid-fade otherwise
   return turn
 }
 

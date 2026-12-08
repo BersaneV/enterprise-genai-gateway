@@ -80,21 +80,21 @@ Skill descriptions are short paraphrases; the official wording is in the guide.
 
 | ID | Skill | Level | Slice | Status | Evidence |
 |---|---|---|---|---|---|
-| 3.1.1 | Input content safety and moderation | E | 3 | planned |  |
-| 3.1.2 | Output safety; text-to-SQL for deterministic answers | E | 3 | planned |  |
-| 3.1.3 | Hallucination reduction: grounding, confidence scoring, JSON Schema outputs | E | 3 | planned |  |
-| 3.1.4 | Defense in depth: pre-filters, model guardrails, post-validation | E | 3 | planned |  |
-| 3.1.5 | Threat detection: prompt injection, jailbreak, adversarial testing | E | 3 | planned |  |
+| 3.1.1 | Input content safety and moderation | E | 3 | done | `policies/guardrails.yaml` `src/genai_platform/infrastructure/local/guardrails.py` `src/genai_platform/infrastructure/aws/guardrails.py` `tests/contract/test_guardrail_engine_contract.py` `tests/oracle/test_security_dataset.py` |
+| 3.1.2 | Output safety; text-to-SQL for deterministic answers | E | 3 | done | `src/genai_platform/application/rag.py` `src/genai_platform/application/governance.py` `db/migrations/versions/0003_governance.py` `tests/oracle/test_sql_readonly.py` `tests/contract/test_sql_executor_contract.py` `evals/reports/slice-03/demo-sql.json` |
+| 3.1.3 | Hallucination reduction: grounding, confidence scoring, JSON Schema outputs | E | 3 | done | `src/genai_platform/domain/guardrails.py` `src/genai_platform/infrastructure/schemas.py` `src/genai_platform/application/governance.py` `tests/contract/test_guardrail_engine_contract.py` `tests/oracle/test_sql_readonly.py` |
+| 3.1.4 | Defense in depth: pre-filters, model guardrails, post-validation | E | 3 | done | `src/genai_platform/application/rag.py` `src/genai_platform/application/ingestion.py` `tests/oracle/test_api_security.py` `tests/oracle/test_security_dataset.py` `evals/reports/slice-03/security-eval.md` |
+| 3.1.5 | Threat detection: prompt injection, jailbreak, adversarial testing | E | 3 | done | `evals/security/dataset.jsonl` `tests/oracle/test_security_dataset.py` `src/genai_platform/application/security.py` `evals/reports/slice-03/security-eval.md` `evals/reports/slice-03/demo-indirect-injection.json` |
 | 3.2.1 | Protected environments: VPC endpoints, IAM data-access policies | I | 9 | planned |  |
-| 3.2.2 | Privacy-preserving systems: PII detection, retention policies | E | 3 | planned |  |
-| 3.2.3 | Data masking and anonymization | E | 3 | planned |  |
-| 3.3.1 | Compliance framework: model cards, data lineage, decision logs | E | 3 | planned |  |
-| 3.3.2 | Source traceability: attribution tags, audit logging | E | 3 | planned |  |
+| 3.2.2 | Privacy-preserving systems: PII detection, retention policies | E | 3 | done | `src/genai_platform/infrastructure/local/guardrails.py` `src/genai_platform/application/governance.py` `tests/test_governance_units.py` `tests/contract/test_audit_log_contract.py` `tests/oracle/test_security_dataset.py` |
+| 3.2.3 | Data masking and anonymization | E | 3 | done | `src/genai_platform/domain/guardrails.py` `src/genai_platform/infrastructure/local/guardrails.py` `tests/contract/test_guardrail_engine_contract.py` `evals/reports/slice-03/demo-pii.json` `evals/reports/slice-03/e2e-2-pii-masked.png` |
+| 3.3.1 | Compliance framework: model cards, data lineage, decision logs | E | 3 | done | `docs/model-card.md` `src/genai_platform/presentation/api/schemas.py` `tests/oracle/test_api_security.py` `evals/reports/slice-03/demo-lineage.json` |
+| 3.3.2 | Source traceability: attribution tags, audit logging | E | 3 | done | `src/genai_platform/infrastructure/local/audit.py` `src/genai_platform/infrastructure/aws/audit.py` `tests/contract/test_audit_log_contract.py` `evals/reports/slice-03/e2e-3-lineage.png` |
 | 3.3.3 | Organizational governance aligned to responsible AI principles | D | 10 | planned |  |
 | 3.3.4 | Continuous safety monitoring: misuse, drift, policy violations | E | 6 | planned |  |
 | 3.4.1 | Transparent outputs: reasoning display, confidence, source attribution | E | 2 | done | `apps/web/src/components/Turn.tsx` `apps/web/src/components/SourceSheet.tsx` `apps/web/src/App.test.tsx` `evals/reports/slice-02/e2e-5-citation.png` `tests/oracle/test_golden_answers.py` |
 | 3.4.2 | Fairness evaluation: A/B tests, LLM-as-a-judge | E | 7 | planned |  |
-| 3.4.3 | Policy-compliant systems: guardrails from policy, automated compliance checks | E | 3 | planned |  |
+| 3.4.3 | Policy-compliant systems: guardrails from policy, automated compliance checks | E | 3 | done | `policies/guardrails.yaml` `src/genai_platform/infrastructure/aws/guardrails.py` `tests/oracle/test_policy_compliance.py` `.github/CODEOWNERS` |
 
 ## Domain 4 – Operational Efficiency and Optimization for GenAI Applications (12%)
 

@@ -1,0 +1,16 @@
+{
+  "answer_id": "ebcb7e0470b44fec9a0ea3947d01951d",
+  "question": "Which record types does People Operations own?",
+  "sql": "SELECT DISTINCT rs.record_type FROM retention_schedule rs WHERE rs.owner = 'People Operations'",
+  "columns": [
+    "record_type"
+  ],
+  "rows": [
+    [
+      "Job applicant resumes"
+    ],
+    [
+      "Payroll records"
+    ]
+  ]
+}
