@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -39,9 +39,11 @@ from genai_platform.infrastructure.local.postgres import connect
 from genai_platform.infrastructure.local.prompts import YamlPromptRegistry
 from genai_platform.presentation.api import app as api
 from genai_platform.presentation.api.app import create_app
+from genai_platform.presentation.cli import answers as answers_cli
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNBOOK = "files/policies/incident-response-runbook.md"
+QUESTION = "Who do we notify within one hour of a SEV-1 customer data breach?"
 
 
 class _PlanningLLM(ScriptedLLM):
@@ -267,3 +269,88 @@ def test_keyword_search_query_can_use_the_gin_index(database_url: str) -> None:
     finally:
         db.close()
     assert "chunks_tsv_gin" in "\n".join(row[0] for row in plan)
+
+
+def test_answer_eval_cli_writes_the_report(tmp_path: Path) -> None:
+    golden = tmp_path / "golden.json"
+    golden.write_text(
+        json.dumps([{"query": "Who do we notify within one hour of a SEV-1 breach?",
+                     "uri": RUNBOOK, "expected": "notify the privacy office within one hour"}]),
+        encoding="utf-8",
+    )  # fmt: skip
+    answers, _ = _answers(ScriptedLLM("Notify the privacy office [1]."))
+    code = answers_cli.main(["eval", str(golden)], answers, reports_dir=tmp_path)
+    report = json.loads((tmp_path / "slice-02-answers.json").read_text(encoding="utf-8"))
+    assert code == 0
+    assert report["summary"]["citation_accuracy"] == 1.0
+    assert report["summary"]["out_of_corpus_refused"] == "3/3"
+    assert 0 < report["summary"]["mean_confidence"] <= 1
+    markdown = (tmp_path / "slice-02-answers.md").read_text(encoding="utf-8")
+    assert "| 1 | Who do we notify" in markdown
+
+
+class _AnswerTimesOut(ScriptedLLM):
+    """The planner always answers; the answer call times out `answer_timeouts` times."""
+
+    def __init__(self, reply: str, answer_timeouts: int) -> None:
+        super().__init__(reply)
+        self.answer_timeouts, self.answer_calls = answer_timeouts, 0
+
+    def _call(self, messages: Sequence[Message], system: str, max_tokens: int) -> None:
+        self.calls.append({"system": system, "messages": list(messages), "max_tokens": max_tokens})
+        if "search queries" in system:
+            return
+        self.answer_calls += 1
+        if self.answer_timeouts > 0:
+            self.answer_timeouts -= 1
+            raise LLMTimeoutError("generation timed out")
+
+
+def _client_with(llm: ScriptedLLM) -> TestClient:
+    answers, _ = _answers(llm, sleep=lambda _: None)
+    ingest = IngestDocument(
+        parser=LocalParser(),
+        extractor=RegexEntityExtractor(),
+        embedder=HashingEmbedder(),
+        index=InMemoryVectorIndex(),
+        chunker=partial(hierarchical_chunks, parent_size=2000, child_size=400),
+        collection="u",
+    )
+    return TestClient(create_app(answers=answers, ingest=ingest))
+
+
+@pytest.mark.parametrize("route", ["/v1/answers", "/v1/answers/stream"])
+def test_generation_timeout_is_retried_by_the_api(route: str) -> None:
+    llm = _AnswerTimesOut("Notify the privacy office [1].", answer_timeouts=2)
+    response = _client_with(llm).post(route, json={"question": QUESTION})
+    assert response.status_code == 200
+    assert llm.answer_calls == 3, "two timeouts on generation, then the third attempt answers"
+    if route.endswith("stream"):
+        assert "event: error" not in response.text
+        assert response.text.rstrip().splitlines()[-2] == "event: done"
+    else:
+        assert response.json()["answer"] == llm.reply
+
+
+def test_generation_timeout_after_all_attempts_is_504() -> None:
+    llm = _AnswerTimesOut("never", answer_timeouts=10)
+    assert _client_with(llm).post("/v1/answers", json={"question": QUESTION}).status_code == 504
+    assert llm.answer_calls == 3
+
+
+def test_question_over_the_token_limit_is_422_below_the_character_cap() -> None:
+    question = "retention " * 450  # 4,500 characters: under max_length 8000, ~1,125 tokens
+    response = _client_with(ScriptedLLM()).post("/v1/answers", json={"question": question})
+    assert response.status_code == 422
+    assert "1000-token input limit" in response.text
+
+
+@pytest.mark.parametrize("reply", ["NO_EVIDENCE", "NOTE: notify the privacy office [1]."])
+def test_stream_never_leaks_the_no_evidence_marker(reply: str) -> None:
+    answers, _ = _answers(ScriptedLLM(reply))
+    events = list(answers.stream(QUESTION))
+    tokens = "".join(e.text for e in events if isinstance(e, TokenEvent))
+    done = events[-1]
+    assert isinstance(done, DoneEvent)
+    assert "NO_EVIDENCE" not in tokens
+    assert tokens == done.answer.text
