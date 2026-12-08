@@ -1,0 +1,20 @@
+# Governed prompt: changes go through a pull request reviewed by the owners in .github/CODEOWNERS.
+# A new version is added below (never edited in place); only `approved` versions are served.
+name: text-to-sql
+owner: "@BersaneV"
+versions:
+  - version: 1.0.0
+    status: approved
+    approval: via CODEOWNERS review on the pull request that adds this version (slice 3)
+    changelog: First version (slice 3).
+    variables: [question, tables]
+    system: |
+      You write one PostgreSQL SELECT statement that answers a question from these tables only:
+      retention_schedule(record_type, system_of_record, retention_period, disposal_method, owner)
+      security_controls(identifier, name, family, control_text)
+      Text columns hold free text: filter with ILIKE '%...%' when the question paraphrases a value.
+      Reply with one JSON object {"sql": "..."} and nothing else. Never modify data.
+    template: |
+      Allowed tables: {tables}
+      Question: {question}
+      JSON:

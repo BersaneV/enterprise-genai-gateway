@@ -18,9 +18,11 @@ import boto3
 from genai_platform.application.evaluation import CompareEmbedders, EvaluateRetrieval
 from genai_platform.application.ingestion import Chunker, IngestDocument, IngestWorker, SyncCorpus
 from genai_platform.application.ports import (
+    AuditLog,
     DocumentStore,
     Embedder,
     EntityExtractor,
+    GuardrailEngine,
     JobQueue,
     Parser,
     VectorIndex,
@@ -147,7 +149,9 @@ def build(env: str, corpus: Path) -> Adapters:
     raise ValueError(f"ENV must be local or aws, got {env!r}")
 
 
-def commands(adapters: Adapters) -> IngestionCommands:
+def commands(
+    adapters: Adapters, guardrails: GuardrailEngine | None = None, audit: AuditLog | None = None
+) -> IngestionCommands:
     parser = CachedParser(adapters.parser)
     ingests = [
         IngestDocument(
@@ -157,6 +161,8 @@ def commands(adapters: Adapters) -> IngestionCommands:
             index=adapters.index,
             chunker=chunker,
             collection=collection,
+            guardrails=guardrails,
+            audit=audit,
         )
         for collection, chunker in STRATEGIES.items()
     ]
@@ -191,5 +197,8 @@ def commands(adapters: Adapters) -> IngestionCommands:
 
 
 if __name__ == "__main__":
-    corpus = Path(os.environ.get("CORPUS_DIR", "data/corpus"))
-    raise SystemExit(main(sys.argv[1:], commands(build(os.environ.get("ENV", "local"), corpus))))
+    from genai_platform.composition.governance import guardrails_and_audit
+
+    env, corpus = os.environ.get("ENV", "local"), Path(os.environ.get("CORPUS_DIR", "data/corpus"))
+    # Ingested documents are screened for indirect prompt injection (quarantined and audited).
+    raise SystemExit(main(sys.argv[1:], commands(build(env, corpus), *guardrails_and_audit(env))))

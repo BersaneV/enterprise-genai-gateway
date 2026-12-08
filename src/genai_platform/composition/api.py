@@ -12,14 +12,17 @@ import boto3
 from botocore.config import Config
 from fastapi import FastAPI
 
+from genai_platform.application.governance import AnswerWithSql
 from genai_platform.application.ingestion import IngestDocument
 from genai_platform.application.ports import (
+    AuditLog,
     ConversationStore,
     LLMProvider,
     PromptRegistry,
     Reranker,
 )
 from genai_platform.application.rag import AnswerQuestion
+from genai_platform.composition.governance import guardrails_and_audit, text_to_sql
 from genai_platform.composition.ingestion import STRATEGIES, Adapters, build
 from genai_platform.infrastructure.aws.bedrock import (
     BedrockConverse,
@@ -75,7 +78,15 @@ def _rag_aws() -> tuple[LLMProvider, Reranker, PromptRegistry, ConversationStore
 def services(
     env: str, adapters: Adapters, collection: str
 ) -> tuple[AnswerQuestion, IngestDocument]:
+    answers, ingest, _, _ = _services(env, adapters, collection)
+    return answers, ingest
+
+
+def _services(
+    env: str, adapters: Adapters, collection: str
+) -> tuple[AnswerQuestion, IngestDocument, AuditLog, AnswerWithSql | None]:
     llm, reranker, prompts, conversations = _rag_local() if env == "local" else _rag_aws()
+    guardrails, audit = guardrails_and_audit(env)
     answers = AnswerQuestion(
         llm=llm,
         embedder=adapters.embedder,
@@ -84,6 +95,8 @@ def services(
         prompts=prompts,
         conversations=conversations,
         collection=collection,
+        guardrails=guardrails,
+        audit=audit,
     )
     ingest = IngestDocument(
         parser=adapters.parser,
@@ -93,16 +106,19 @@ def services(
         # A collection outside the corpus ones (e.g. an isolated e2e run) chunks hierarchically.
         chunker=STRATEGIES.get(collection, STRATEGIES[DEFAULT_COLLECTION]),
         collection=collection,
+        guardrails=guardrails,
+        audit=audit,
     )
-    return answers, ingest
+    sql = text_to_sql(env, llm, prompts, guardrails, audit)
+    return answers, ingest, audit, sql
 
 
 def create() -> FastAPI:
     env = os.environ.get("ENV", "local")
     collection = os.environ.get("ANSWER_COLLECTION", DEFAULT_COLLECTION)
     adapters = build(env, Path(os.environ.get("CORPUS_DIR", "data/corpus")))
-    answers, ingest = services(env, adapters, collection)
-    return create_app(answers=answers, ingest=ingest)
+    answers, ingest, audit, sql = _services(env, adapters, collection)
+    return create_app(answers=answers, ingest=ingest, audit=audit, sql=sql)
 
 
 if __name__ == "__main__":

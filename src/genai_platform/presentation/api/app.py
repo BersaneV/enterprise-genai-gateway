@@ -4,11 +4,14 @@ POST /v1/answers            synchronous answer
 POST /v1/answers/stream     server-sent events: plan, sources, token..., done (or error)
 POST /v1/answer-jobs        asynchronous answer: 202 + job id; GET /v1/answer-jobs/{id} for status
 POST /v1/documents          upload a document: 202 + id; GET /v1/documents/{id} for status
+GET  /v1/answers/{id}/lineage   answer -> passages -> documents -> versions, prompt, model, policy
+POST /v1/sql-answers        text-to-SQL over the allowlisted tables, as a read-only database role
 """
 
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import threading
 import uuid
@@ -20,8 +23,9 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
+from genai_platform.application.governance import AnswerWithSql, SqlRejectedError
 from genai_platform.application.ingestion import IngestDocument
-from genai_platform.application.ports import LLMError, LLMTimeoutError
+from genai_platform.application.ports import AuditLog, LLMError, LLMTimeoutError
 from genai_platform.application.rag import (
     AnswerQuestion,
     DoneEvent,
@@ -30,7 +34,11 @@ from genai_platform.application.rag import (
     TokenEvent,
 )
 from genai_platform.domain.answers import confidence_label
-from genai_platform.domain.documents import DocumentMetadata, SourceDocument
+from genai_platform.domain.documents import (
+    DocumentMetadata,
+    QuarantinedDocumentError,
+    SourceDocument,
+)
 from genai_platform.presentation.api.schemas import (
     AnswerOut,
     AskRequest,
@@ -38,14 +46,18 @@ from genai_platform.presentation.api.schemas import (
     DocumentOut,
     ErrorOut,
     JobOut,
+    LineageOut,
     PlanOut,
     SourcesOut,
+    SqlAnswerOut,
+    SqlRequest,
     TokenOut,
 )
 
 UPLOAD_FORMATS = {".md", ".markdown", ".txt", ".html", ".htm", ".csv", ".pdf", ".docx", ".png",
                   ".jpg", ".jpeg", ".mp3", ".wav"}  # fmt: skip
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+log = logging.getLogger(__name__)
 ERRORS: dict[int | str, dict[str, object]] = {
     502: {"model": ErrorOut, "description": "The model failed."},
     504: {"model": ErrorOut, "description": "The model timed out after retries."},
@@ -77,7 +89,14 @@ class _Registry[T]:
             return self._items.get(key)
 
 
-def create_app(*, answers: AnswerQuestion, ingest: IngestDocument, workers: int = 4) -> FastAPI:  # noqa: PLR0915 - one closure per route
+def create_app(  # noqa: PLR0915 - one closure per route
+    *,
+    answers: AnswerQuestion,
+    ingest: IngestDocument,
+    audit: AuditLog | None = None,
+    sql: AnswerWithSql | None = None,
+    workers: int = 4,
+) -> FastAPI:
     app = FastAPI(
         title="Enterprise GenAI Gateway",
         version="0.2.0",
@@ -137,6 +156,10 @@ def create_app(*, answers: AnswerQuestion, ingest: IngestDocument, workers: int 
             yield ServerSentEvent(event="error", data=ErrorOut(detail=f"model timed out: {error}"))
         except LLMError as error:
             yield ServerSentEvent(event="error", data=ErrorOut(detail=f"model failed: {error}"))
+        except Exception as error:  # the response has started: a status code is no longer possible
+            log.exception("answer stream failed")
+            detail = f"internal error ({type(error).__name__}); the answer was not completed"
+            yield ServerSentEvent(event="error", data=ErrorOut(detail=detail))
 
     def _run(key: str, work: Callable[[], AnswerOut]) -> None:
         jobs.put(key, JobOut(id=key, status="running"))
@@ -165,6 +188,8 @@ def create_app(*, answers: AnswerQuestion, ingest: IngestDocument, workers: int 
         try:
             report = ingest.execute(doc)
             done = {"status": "indexed", "chunks": report.chunks}
+        except QuarantinedDocumentError as error:
+            done = {"status": "quarantined", "error": error.reason}
         except Exception as error:
             done = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
         documents.put(record.id, record.model_copy(update=done))
@@ -206,5 +231,33 @@ def create_app(*, answers: AnswerQuestion, ingest: IngestDocument, workers: int 
         if record is None:
             raise HTTPException(404, f"no document {document_id}")
         return record
+
+    @app.get(
+        "/v1/answers/{answer_id}/lineage",
+        responses={404: {"model": ErrorOut}},
+        tags=["governance"],
+    )
+    def lineage(answer_id: str) -> LineageOut:
+        """Which passages of which document versions an answer cited, with the prompt version,
+        model and guardrail policy used, and the audit events about it."""
+        found = LineageOut.of(answer_id, audit.find(answer_id)) if audit else None
+        if found is None:
+            raise HTTPException(404, f"no answer {answer_id}")
+        return found
+
+    @app.post(
+        "/v1/sql-answers",
+        responses={422: {"model": ErrorOut}, 503: {"model": ErrorOut}},
+        tags=["governance"],
+    )
+    def sql_answer(request: SqlRequest) -> SqlAnswerOut:
+        """Deterministic answers: the model writes one SELECT over the allowlisted tables and it
+        runs as a database role that can only read them. Refusals are audited (422)."""
+        if sql is None:
+            raise HTTPException(503, "text-to-SQL is not configured")
+        try:
+            return SqlAnswerOut.of(sql.execute(request.question))
+        except SqlRejectedError as error:
+            raise HTTPException(422, f"{error.reason} (answer_id {error.answer_id})") from error
 
     return app
