@@ -160,10 +160,19 @@ class AnswerQuestion:
         yield PlanEvent(prepared.plan)
         yield SourcesEvent(prepared.citations, prepared.confidence, grounded=True)
         parts: list[str] = []
+        held: list[str] = []  # chunks that may still spell the NO_EVIDENCE marker
         for chunk in self._stream(prepared, max_tokens):
             parts.append(chunk)
-            yield TokenEvent(chunk)
+            text = "".join(parts).lstrip()
+            if NO_EVIDENCE_MARKER.startswith(text) or text.startswith(NO_EVIDENCE_MARKER):
+                held.append(chunk)
+                continue
+            for pending in (*held, chunk):
+                yield TokenEvent(pending)
+            held.clear()
         answer = self._finish(prepared, "".join(parts))
+        if held:  # the reply was the marker (or only whitespace): stream the final text instead
+            yield TokenEvent(answer.text if not answer.grounded else "".join(held))
         yield DoneEvent(self._remember(conversation_id, question, answer))
 
     # -- steps -----------------------------------------------------------------------------

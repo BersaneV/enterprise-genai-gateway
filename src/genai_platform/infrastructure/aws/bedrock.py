@@ -85,7 +85,15 @@ class BedrockReranker:
     def rerank(self, query: str, passages: Sequence[str], top_k: int) -> list[tuple[int, float]]:
         if not passages:
             return []
-        out = self._agent.rerank(
+        try:
+            out = self._rerank(query, passages, top_k)
+        except (ClientError, BotoCoreError) as error:  # a failed model call, like generation
+            raise _llm_error(self._model_arn, error) from error
+        ranked = [(int(r["index"]), float(r["relevanceScore"])) for r in out["results"]]
+        return sorted(ranked, key=lambda pair: -pair[1])[:top_k]
+
+    def _rerank(self, query: str, passages: Sequence[str], top_k: int) -> Any:
+        return self._agent.rerank(
             queries=[{"type": "TEXT", "textQuery": {"text": query}}],
             sources=[
                 {
@@ -102,8 +110,6 @@ class BedrockReranker:
                 },
             },
         )
-        ranked = [(int(r["index"]), float(r["relevanceScore"])) for r in out["results"]]
-        return sorted(ranked, key=lambda pair: -pair[1])[:top_k]
 
 
 class BedrockPromptRegistry:
@@ -119,17 +125,31 @@ class BedrockPromptRegistry:
     def get(self, name: str, version: str | None = None) -> PromptTemplate:
         if name not in self._ids:
             raise KeyError(f"no prompt named {name!r}")
-        if version is None:
-            listed = self._agent.list_prompts(promptIdentifier=self._ids[name])["promptSummaries"]
-            numbered = [p["version"] for p in listed if p["version"] != "DRAFT"]
-            if not numbered:
-                raise KeyError(f"no published version of {name!r}")
-            version = max(numbered, key=int)
-        out = self._agent.get_prompt(promptIdentifier=self._ids[name], promptVersion=version)
-        variant = next(v for v in out["variants"] if v["name"] == out["defaultVariant"])
-        chat = variant["templateConfiguration"]["chat"]  # CHAT template: system + user message
+        try:
+            if version is None:
+                pages = self._agent.get_paginator("list_prompts").paginate(
+                    promptIdentifier=self._ids[name]
+                )
+                numbered = [
+                    p["version"]
+                    for page in pages
+                    for p in page["promptSummaries"]
+                    if p["version"] != "DRAFT"
+                ]
+                if not numbered:
+                    raise KeyError(f"no published version of {name!r}")
+                version = max(numbered, key=int)
+            out = self._agent.get_prompt(promptIdentifier=self._ids[name], promptVersion=version)
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ResourceNotFoundException":
+                raise KeyError(f"{name!r} version {version}: {error}") from error
+            raise
+        variant = next((v for v in out["variants"] if v["name"] == out["defaultVariant"]), None)
+        chat = (variant or {}).get("templateConfiguration", {}).get("chat")
+        user = next((m for m in (chat or {}).get("messages", []) if m["role"] == "user"), None)
+        if chat is None or user is None:
+            raise KeyError(f"{name!r} version {version}: no CHAT template with a user message")
         variables = tuple(v["name"] for v in chat.get("inputVariables", []))
-        user = next(m for m in chat["messages"] if m["role"] == "user")
         return PromptTemplate(
             name=name,
             version=str(out["version"]),
