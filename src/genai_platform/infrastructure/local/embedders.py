@@ -81,12 +81,15 @@ class HashingEmbedder:
 
 
 class OllamaEmbedder:
-    dimensions = 1024
-
     def __init__(
-        self, base_url: str, model: str = "qwen3-embedding:0.6b", batch_size: int = 32
+        self,
+        base_url: str,
+        model: str = "qwen3-embedding:0.6b",
+        batch_size: int = 32,
+        dimensions: int = 1024,
     ) -> None:
         self._url, self._model, self._batch = base_url, model, batch_size
+        self.dimensions = dimensions
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         vectors: list[list[float]] = []

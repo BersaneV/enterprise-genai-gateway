@@ -36,6 +36,22 @@ class PgVectorIndex:
                 vec=_literal(c.vector),
             )
 
+    def update_metadata(self, collection: str, chunks: Sequence[Chunk]) -> int:
+        changed = 0
+        for c in chunks:
+            self._db.run(
+                "UPDATE chunks SET metadata = CAST(:meta AS jsonb), ordinal = :ord"
+                " WHERE collection = :col AND doc_id = :doc AND chunk_hash = :hash"
+                " AND (metadata <> CAST(:meta AS jsonb) OR ordinal <> :ord)",
+                meta=json.dumps(dict(c.metadata)),
+                ord=c.ordinal,
+                col=collection,
+                doc=c.doc_id,
+                hash=c.chunk_hash,
+            )
+            changed += int(self._db.row_count)
+        return changed
+
     def chunk_hashes(self, collection: str, doc_id: str) -> set[str]:
         rows = self._db.run(
             "SELECT chunk_hash FROM chunks WHERE collection = :col AND doc_id = :doc",

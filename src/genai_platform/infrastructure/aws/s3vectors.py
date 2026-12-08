@@ -9,6 +9,23 @@ from typing import Any
 from genai_platform.domain.documents import Chunk, SearchHit
 
 BATCH = 500
+GET_BATCH = 100  # GetVectors accepts at most 100 keys
+
+
+def _key(c: Chunk) -> str:
+    return f"{c.doc_id}#{c.chunk_hash}"
+
+
+def _meta(c: Chunk) -> dict[str, str]:
+    return {
+        **{k: v for k, v in c.metadata.items() if k not in RESERVED},
+        "doc_id": c.doc_id,
+        "chunk_hash": c.chunk_hash,
+        "text": c.text,
+        **({"parent_text": c.parent_text} if c.parent_text is not None else {}),
+    }
+
+
 RESERVED = {"doc_id", "chunk_hash", "text", "parent_text"}
 
 
@@ -46,24 +63,41 @@ class S3VectorsIndex:
         self._ensure(collection)
         vectors = [
             {
-                "key": f"{c.doc_id}#{c.chunk_hash}",
+                "key": _key(c),
                 "data": {"float32": [float(v) for v in c.vector]},
-                "metadata": {
-                    **{k: v for k, v in c.metadata.items() if k not in RESERVED},
-                    "doc_id": c.doc_id,
-                    "chunk_hash": c.chunk_hash,
-                    "text": c.text,
-                    **({"parent_text": c.parent_text} if c.parent_text is not None else {}),
-                },
+                "metadata": _meta(c),
             }
             for c in chunks
         ]
+        self._put(collection, vectors)
+
+    def _put(self, collection: str, vectors: list[dict[str, Any]]) -> None:
         for start in range(0, len(vectors), BATCH):
             self._s3v.put_vectors(
                 vectorBucketName=self._bucket,
                 indexName=collection,
                 vectors=vectors[start : start + BATCH],
             )
+
+    def update_metadata(self, collection: str, chunks: Sequence[Chunk]) -> int:
+        # S3 Vectors has no metadata-only update: read the stored vector back and put it again.
+        wanted = {_key(c): _meta(c) for c in chunks}
+        keys = list(wanted)
+        stored = [
+            v
+            for start in range(0, len(keys), GET_BATCH)
+            for v in self._s3v.get_vectors(
+                vectorBucketName=self._bucket, indexName=collection,
+                keys=keys[start : start + GET_BATCH], returnData=True, returnMetadata=True,
+            )["vectors"]
+        ]  # fmt: skip
+        changed = [
+            {"key": v["key"], "data": v["data"], "metadata": wanted[v["key"]]}
+            for v in stored
+            if v.get("metadata") != wanted[v["key"]]
+        ]
+        self._put(collection, changed)
+        return len(changed)
 
     def chunk_hashes(self, collection: str, doc_id: str) -> set[str]:
         return {h for d, h in (k.rsplit("#", 1) for k in self._keys(collection)) if d == doc_id}
