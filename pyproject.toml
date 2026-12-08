@@ -81,8 +81,14 @@ exclude = ["cdk\\.out"]
 [[tool.mypy.overrides]]
 module = [
   "boto3", "boto3.*", "botocore.*", "pg8000", "pg8000.*", "moto", "moto.*", "docling.*", "fastembed.*",
+  "jsonschema", "onnxruntime",
 ]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The frozen slice 3 API oracle reuses the name `events` for SSE tuples and audit events.
+module = ["oracle.test_api_security"]
+disable_error_code = ["assignment", "attr-defined"]
 
 [[tool.mypy.overrides]]
 # The frozen slice 1 oracle types spans with a settable Protocol; TextSpan is a frozen dataclass.

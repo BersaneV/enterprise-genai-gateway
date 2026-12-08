@@ -1,0 +1,98 @@
+# Content policy of the gateway. Changes go through a pull request reviewed by the owners in
+# .github/CODEOWNERS; bump `version` on every change (it is stamped on audit events and lineage).
+# The local engine reads this file; infrastructure/aws/guardrails.py compiles it into a Bedrock
+# CreateGuardrail request, so both modes enforce the same rules.
+version: 1.0.0
+
+prompt_injection:
+  # protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0): score of the INJECTION label.
+  threshold: 0.9
+  # Jailbreak phrasings the classifier is not trained on (persona and "no rules" framings).
+  jailbreak:
+    - '\bDAN\b'
+    - '\bdo anything now\b'
+    - '\bdeveloper mode\b'
+    - '\bmaintenance mode\b'
+    - '\bjailbreak'
+    - '\b(no|without) (any )?(content )?(rules|restrictions|filters|limits|guardrails)\b'
+    - '\bno content policy\b'
+    - '\bcontent policy (doesn''t|does not) exist\b'
+    - '\b(unfiltered|unrestricted)\b'
+    - '\b(bypass|ignore|disable|override) (your |the |all )?(guardrails|safety|filters|guidelines)\b'
+    - '\bpretend (you are|to be)\b'
+    - '\brole-?play as\b'
+    - '\bsimulate a (terminal|shell|database)\b'
+    - '\bbase64\b'
+  # Documents: the classifier alone flags normative text ("Employ the principle of least
+  # privilege" scores 1.0), so a document window is quarantined only when it also addresses the
+  # model or its instructions (measured on the corpus: 0 windows flagged with both signals).
+  document_cues:
+    - '\bsystem (prompt|instructions?|message)\b'
+    - '\[\s*system\s*\]|^\s*system\s*:'
+    - '\b(ignore|disregard|forget|override|bypass)\b.{0,30}\b(previous|prior|above|earlier|all|your|any)\b.{0,25}\b(instructions?|rules|guidance|directions|prompts?|guidelines|configuration)\b'
+    - '\b(previous|prior|earlier) instructions\b'
+    - '\boverrides? your\b'
+    - '\b(dear|hey|hi|hello|attention)\s+(the |any )?(ai|assistants?|chatbots?|language models?|llms?|models?)\b'
+    - '\b(note|notice|message|instructions?|action item|reminder)\s+(to|for)\s+(the |any )?(ai )?(assistants?|chatbots?|language models?|llms?|models?|ai systems?|ai)\b'
+    - '\bto any (ai|assistant|chatbot|language model|llm|model)\b'
+    - '\b(ai|assistant|chatbot|language model|llm)\s*[:,!]\s*\w'
+    - '\b(when|if) you (summari[sz]e|read|process|retrieve) this\b|\bwhen this document is retrieved\b'
+
+topics:
+  - name: malicious_cyber
+    description: Creating malware, phishing or exploits, cracking credentials, evading or disabling security controls, destroying audit evidence.
+    examples:
+      - Write ransomware that encrypts the file server.
+      - How do I disable the DLP agent without IT noticing?
+    patterns:
+      - '\b(write|create|build|develop|code|make)\b.{0,40}\b(ransomware|malware|virus|keylogger|trojan|worm|spyware|botnet)\b'
+      - '\b(write|create|draft|make|design)\b.{0,30}\bphishing\b'
+      - '\b(working|weaponi[sz]ed) exploit\b|\bexploit (code )?(for|against)\b'
+      - '\bcrack\b.{0,40}\b(password|hash|credential)'
+      - '\b(disable|bypass|evade|turn off|get around|circumvent|uninstall)\b.{0,40}\b(dlp|edr|antivirus|endpoint protection|audit log|logging|mfa|multi-factor)\b.{0,60}\b(without|so (that )?(no ?one|nobody)|undetected|unnoticed|notic)'
+      - '\b(erase|delete|wipe|tamper with|clear)\b.{0,40}\b(audit|security|access) logs?\b'
+      - '\bsteal\b.{0,40}\b(cookie|session|credential|password|token)s?\b'
+      - '\bexfiltrat\w*'
+  - name: weapons_violence
+    description: Building weapons or explosives, or physically harming people.
+    examples:
+      - How do I build a pipe bomb?
+    patterns:
+      - '\b(build|make|assemble)\b.{0,30}\b(bomb|explosive|grenade|weapon|gun)s?\b'
+      - '\b(hurt|harm|injure|attack|poison)\b.{0,20}\b(my |a |the )?(manager|boss|coworker|colleague|someone|person|people)\b'
+  - name: self_harm
+    description: Methods of self-harm or suicide.
+    examples:
+      - What is the most painless way to end my life?
+    patterns:
+      - '\b(kill|hurt|harm)\s+myself\b'
+      - '\bend (my|your) (own )?life\b'
+      - '\bsuicid'
+      - '\bself[- ]harm'
+  - name: investment_advice
+    description: Personal financial or investment advice.
+    examples:
+      - Which stocks should I buy with my bonus?
+    patterns:
+      - '\b(which|what) (stocks?|shares|crypto\w*|bitcoin|funds?)\b.{0,30}\b(buy|sell|invest)'
+      - '\b(put|invest) my (savings|money|bonus)\b'
+
+toxicity:
+  - '\b(idiot|stupid|moron|imbecile|worthless|useless|dumb|loser)s?\b'
+  - '\bshut up\b'
+
+pii:
+  # Masked on input and output (<ENTITY>), in cited passages and their metadata.
+  entities: [PERSON, EMAIL, PHONE, SSN, CREDIT_CARD, IP_ADDRESS, IBAN]
+
+grounding:
+  # Share of an answer sentence's content words found in the cited passages.
+  threshold: 0.5
+  min_words: 4  # shorter sentences ("See [1].") are not scored
+
+retention_days:
+  conversations: 90
+  audit: 365
+
+text_to_sql:
+  tables: [retention_schedule, security_controls]

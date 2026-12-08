@@ -45,6 +45,14 @@ class InvalidDocumentError(ValueError):
     """The document failed a data-quality rule and must not be indexed."""
 
 
+class QuarantinedDocumentError(InvalidDocumentError):
+    """The document carries instructions aimed at the model (indirect prompt injection)."""
+
+    def __init__(self, uri: str, reason: str) -> None:
+        super().__init__(f"{uri} quarantined: {reason}")
+        self.uri, self.reason = uri, reason
+
+
 @dataclass(frozen=True)
 class DocumentMetadata:
     author: str
