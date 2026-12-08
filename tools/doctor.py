@@ -48,8 +48,14 @@ def compose() -> str | None:
 
 
 def colima_free_gb() -> float | None:
+    """None when Colima is not installed; RuntimeError when it is installed but cannot be read."""
+    if shutil.which("colima") is None:
+        return None
     out = _run(["colima", "ssh", "--", "df", "-k", "/var/lib/docker"])
-    return int(out.splitlines()[-1].split()[3]) / 1024**2 if out else None
+    try:
+        return int((out or "").splitlines()[-1].split()[3]) / 1024**2
+    except (IndexError, ValueError) as error:
+        raise RuntimeError("`colima ssh -- df` failed; is Colima running?") from error
 
 
 def ollama_models() -> dict[str, str]:
@@ -69,10 +75,14 @@ def main(argv: list[str]) -> int:
     print(f"compose: {cmd or 'MISSING'}")
     if cmd is None:
         problems.append("install the docker compose plugin or docker-compose")
-    free = colima_free_gb()
-    print(f"colima disk free: {'n/a (not using Colima)' if free is None else f'{free:.1f} GB'}")
-    if free is not None and free < MIN_FREE_GB:
-        problems.append(f"Colima disk has {free:.1f} GB free, need {MIN_FREE_GB:.0f} GB")
+    try:
+        free = colima_free_gb()
+        shown = "n/a (Colima not installed)" if free is None else f"{free:.1f} GB"
+        print(f"colima disk free: {shown}")
+        if free is not None and free < MIN_FREE_GB:
+            problems.append(f"Colima disk has {free:.1f} GB free, need {MIN_FREE_GB:.0f} GB")
+    except RuntimeError as error:
+        problems.append(str(error))
     try:
         found = ollama_models()
         print(f"ollama: up at {OLLAMA}, {len(found)} model(s)")
