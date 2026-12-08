@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-08",
+  "chosen": "ollama/qwen3-embedding:0.6b",
+  "trials": [
+    {
+      "name": "ollama/qwen3-embedding:0.6b",
+      "baseline": false,
+      "dimensions": 1024,
+      "hit_rate": 1.0,
+      "mrr": 0.9,
+      "query_ms": 19.3,
+      "ingest_seconds": 4.59
+    },
+    {
+      "name": "ollama/mxbai-embed-large",
+      "baseline": false,
+      "dimensions": 1024,
+      "hit_rate": 1.0,
+      "mrr": 0.9,
+      "query_ms": 28.0,
+      "ingest_seconds": 6.03
+    },
+    {
+      "name": "hashing (CI)",
+      "baseline": true,
+      "dimensions": 1024,
+      "hit_rate": 1.0,
+      "mrr": 0.9222222222222223,
+      "query_ms": 8.7,
+      "ingest_seconds": 0.06
+    }
+  ]
+}
