@@ -94,9 +94,9 @@ def test_s3vectors_search_maps_the_query_response() -> None:
             {"vectors": [{"key": "a#h1", "distance": 0.1, "metadata": {
                 "doc_id": "a", "text": "text a", "parent_text": "parent a", "author": "Ada"}}],
              "distanceMetric": "cosine"},
-            {"vectorBucketName": "vectors", "indexName": "c1", "topK": 1,
+            {"vectorBucketName": "vectors", "indexName": "col1", "topK": 1,
              "queryVector": {"float32": ANY}, "returnMetadata": True, "returnDistance": True},
         )  # fmt: skip
-        hits = S3VectorsIndex(client, vector_bucket="vectors").search("c1", list(_vector(1)), 1)
+        hits = S3VectorsIndex(client, vector_bucket="vectors").search("col1", list(_vector(1)), 1)
     assert hits[0].doc_id == "a" and hits[0].parent_text == "parent a"
     assert math.isclose(hits[0].score, 0.9)
