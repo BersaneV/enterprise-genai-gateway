@@ -1,0 +1,13 @@
+[project]
+name = "genai-gateway-infra"
+version = "0.1.0"
+description = "AWS CDK stacks for the managed (ENV=aws) side of the gateway. Synthesized and checked in CI; never auto-deployed."
+requires-python = ">=3.12"
+dependencies = [
+  "aws-cdk-lib>=2.278.0",
+  "cdk-nag>=3.1.0",
+  "constructs>=10.4",
+]
+
+[tool.uv]
+package = false

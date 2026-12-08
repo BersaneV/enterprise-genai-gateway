@@ -1,0 +1,35 @@
+name: genai-gateway
+
+services:
+  postgres:
+    # pgvector: vectors, full-text search, semantic cache, job queue and history in one database.
+    image: pgvector/pgvector:1.0.0-pg17
+    environment:
+      POSTGRES_DB: genai
+      POSTGRES_USER: genai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U genai -d genai"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  phoenix:
+    # Arize Phoenix: OpenTelemetry traces of every retrieval, LLM, tool and guardrail step.
+    image: arizephoenix/phoenix:version-22.2.0
+    ports:
+      - "127.0.0.1:6006:6006"  # UI and OTLP/HTTP
+      - "127.0.0.1:4317:4317"  # OTLP/gRPC
+    volumes:
+      - phoenix:/mnt/data
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+
+volumes:
+  pgdata:
+  phoenix:
