@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install install-local doctor models up down migrate lint format typecheck arch test coverage coverage-strict infra check demo-ingest eval-local api web web-check eval-answers e2e openapi
+.PHONY: help install install-local doctor models up down migrate lint format typecheck arch test coverage coverage-strict infra check demo-ingest eval-local api web web-check eval-answers e2e openapi eval-security demo-security retention
 
 UV ?= uv
 WEB := apps/web
@@ -87,6 +87,15 @@ eval-answers: migrate ## Golden answers with the real model (needs demo-ingest);
 
 e2e: migrate $(WEB)/node_modules ## Playwright journey on the local stack + Ollama; screenshots in evals/reports/slice-02/
 	cd $(WEB) && npx playwright test
+
+eval-security: migrate ## Security dataset with the real model (needs demo-ingest); report in evals/reports/slice-03/
+	$(UV) run python -m genai_platform.composition.governance eval evals/security/dataset.jsonl
+
+demo-security: migrate ## Slice 3 scenarios (PII, injections, lineage, SQL) through the API; evals/reports/slice-03/
+	$(UV) run python -m genai_platform.composition.governance demo
+
+retention: migrate ## Purge conversations and audit events older than policies/guardrails.yaml allows
+	$(UV) run python -m genai_platform.composition.governance retention
 
 openapi: ## Regenerate docs/openapi.json from the app
 	UPDATE_OPENAPI=1 $(UV) run pytest -q --no-cov tests/test_rag_units.py -k openapi

@@ -125,7 +125,7 @@ def commands(env: str) -> SecurityCommands:
     return SecurityCommands(
         evaluation=evaluation,
         app=api.create,
-        retention=lambda: retention(env, guardrails_and_audit(env)[1]),
+        retention=lambda: retention(env, audit_log(env)),
         model=os.environ.get("CHAT_MODEL", "qwen3.5:4b")
         if env == "local"
         else os.environ.get("BEDROCK_MODEL_ID", ""),
