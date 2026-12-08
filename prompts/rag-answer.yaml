@@ -5,8 +5,7 @@ owner: "@BersaneV"
 versions:
   - version: 1.0.0
     status: approved
-    approved_by: "@BersaneV"
-    approved_on: "2026-12-08"
+    approval: via CODEOWNERS review on the pull request that added this version (slice 2, PR #3)
     changelog: First governed version (slice 2).
     variables: [context, question]
     system: |
