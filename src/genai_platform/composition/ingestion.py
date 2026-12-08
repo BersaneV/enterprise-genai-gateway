@@ -1,30 +1,21 @@
-"""Composition root for ingestion and its CLI. ENV=local (default) or ENV=aws picks the adapters.
+"""Composition root for ingestion: ENV=local (default) or ENV=aws picks the adapters.
 
-python -m genai_platform.composition.ingestion ingest data/corpus
-python -m genai_platform.composition.ingestion eval evals/golden/slice-01.json
+It only builds dependencies; argument parsing and reports live in presentation/cli/ingestion.py.
 """
 
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import sys
 from dataclasses import dataclass
-from datetime import date
 from functools import partial
 from pathlib import Path
 
 import boto3
 
-from genai_platform.application.evaluation import EvaluateRetrieval, GoldenCase, RetrievalReport
-from genai_platform.application.ingestion import (
-    Chunker,
-    IngestDocument,
-    IngestWorker,
-    SyncCorpus,
-    SyncReport,
-)
+from genai_platform.application.evaluation import CompareEmbedders, EvaluateRetrieval
+from genai_platform.application.ingestion import Chunker, IngestDocument, IngestWorker, SyncCorpus
 from genai_platform.application.ports import (
     DocumentStore,
     Embedder,
@@ -41,19 +32,16 @@ from genai_platform.infrastructure.aws.s3vectors import S3VectorsIndex
 from genai_platform.infrastructure.aws.sqs import SqsJobQueue
 from genai_platform.infrastructure.aws.textract import TextractParser
 from genai_platform.infrastructure.aws.titan import MODEL_ID, TitanEmbedder
-from genai_platform.infrastructure.local.embedders import OllamaEmbedder
+from genai_platform.infrastructure.local.embedders import HashingEmbedder, OllamaEmbedder
 from genai_platform.infrastructure.local.entities import RegexEntityExtractor
 from genai_platform.infrastructure.local.filesystem import FilesystemDocumentStore
+from genai_platform.infrastructure.local.memory import InMemoryVectorIndex
 from genai_platform.infrastructure.local.ollama import OllamaVision
 from genai_platform.infrastructure.local.parsers import Converter, LocalParser
 from genai_platform.infrastructure.local.pgqueue import PostgresJobQueue
 from genai_platform.infrastructure.local.pgvector import PgVectorIndex
 from genai_platform.infrastructure.local.wiki import WikiConnector
-from genai_platform.presentation.cli.reports import (
-    ingestion_table,
-    retrieval_json,
-    retrieval_markdown,
-)
+from genai_platform.presentation.cli.ingestion import IngestionCommands, main
 
 # Multi-index: the same corpus indexed once per chunking strategy, so they can be compared.
 STRATEGIES: dict[str, Chunker] = {
@@ -72,6 +60,8 @@ class Adapters:
     index: VectorIndex
     queue: JobQueue
     embedder_name: str
+    candidates: dict[str, Embedder]  # compared by `eval`; the first one is the indexing embedder
+    baselines: dict[str, Embedder]  # shown next to the candidates, never chosen
 
 
 class CachedParser:
@@ -96,6 +86,7 @@ def _local(corpus: Path) -> Adapters:
         converter = DoclingConverter()
     files, wiki = FilesystemDocumentStore(corpus / "files"), WikiConnector(corpus / "wiki")
     model = os.environ.get("EMBEDDING_MODEL", "qwen3-embedding:0.6b")
+    embedder = OllamaEmbedder(ollama, model)
     return Adapters(
         stores={files.name: files, wiki.name: wiki},
         parser=LocalParser(
@@ -103,10 +94,15 @@ def _local(corpus: Path) -> Adapters:
             converter=converter,
         ),
         extractor=RegexEntityExtractor(),
-        embedder=OllamaEmbedder(ollama, model),
+        embedder=embedder,
         index=PgVectorIndex(db),
         queue=PostgresJobQueue(db),
         embedder_name=f"ollama/{model}",
+        candidates={
+            f"ollama/{model}": embedder,
+            "ollama/mxbai-embed-large": OllamaEmbedder(ollama, "mxbai-embed-large"),
+        },
+        baselines={"hashing (CI)": HashingEmbedder()},
     )
 
 
@@ -114,14 +110,17 @@ def _aws() -> Adapters:
     store = S3DocumentStore(
         boto3.client("s3"), os.environ["CORPUS_BUCKET"], os.environ.get("CORPUS_PREFIX", "")
     )
+    titan = TitanEmbedder(boto3.client("bedrock-runtime"))
     return Adapters(
         stores={store.name: store},
         parser=TextractParser(boto3.client("textract")),
         extractor=ComprehendEntityExtractor(boto3.client("comprehend")),
-        embedder=TitanEmbedder(boto3.client("bedrock-runtime")),
+        embedder=titan,
         index=S3VectorsIndex(boto3.client("s3vectors"), os.environ["VECTOR_BUCKET"]),
         queue=SqsJobQueue(boto3.client("sqs"), os.environ["INGEST_QUEUE_URL"]),
         embedder_name=f"bedrock/{MODEL_ID}",
+        candidates={f"bedrock/{MODEL_ID}": titan},
+        baselines={},
     )
 
 
@@ -133,11 +132,10 @@ def build(env: str, corpus: Path) -> Adapters:
     raise ValueError(f"ENV must be local or aws, got {env!r}")
 
 
-def ingest(adapters: Adapters) -> dict[str, SyncReport]:
+def commands(adapters: Adapters) -> IngestionCommands:
     parser = CachedParser(adapters.parser)
-    results: dict[str, SyncReport] = {}
-    for collection, chunker in STRATEGIES.items():
-        use_case = IngestDocument(
+    ingests = [
+        IngestDocument(
             parser=parser,
             extractor=adapters.extractor,
             embedder=adapters.embedder,
@@ -145,49 +143,38 @@ def ingest(adapters: Adapters) -> dict[str, SyncReport]:
             chunker=chunker,
             collection=collection,
         )
-        removed: list[str] = []
-        for store in adapters.stores.values():
-            sync = SyncCorpus(
+        for collection, chunker in STRATEGIES.items()
+    ]
+    return IngestionCommands(
+        syncs=[
+            SyncCorpus(
                 store=store,
-                ingest=use_case,
+                ingest=ingest,
                 index=adapters.index,
-                collection=collection,
+                collection=ingest.collection,
                 queue=adapters.queue,
             )
-            removed += sync.execute().removed
-        report = IngestWorker(queue=adapters.queue, stores=adapters.stores, ingest=use_case).run()
-        report.removed = removed
-        results[collection] = report
-    return results
-
-
-def evaluate(adapters: Adapters, golden: Path) -> dict[str, RetrievalReport]:
-    cases = [GoldenCase(**c) for c in json.loads(golden.read_text(encoding="utf-8"))]
-    return {
-        collection: EvaluateRetrieval(
-            embedder=adapters.embedder, index=adapters.index, collection=collection
-        ).execute(cases)
-        for collection in STRATEGIES
-    }
-
-
-def main(argv: list[str]) -> int:
-    command, target = argv
-    env = os.environ.get("ENV", "local")
-    if command == "ingest":
-        print(ingestion_table(ingest(build(env, Path(target)))))
-        return 0
-    adapters = build(env, Path("data/corpus"))
-    reports, today = evaluate(adapters, Path(target)), date.today()
-    out = Path("evals/reports/slice-01-retrieval")
-    markdown = retrieval_markdown(reports, adapters.embedder_name, today)
-    out.with_suffix(".md").write_text(markdown, encoding="utf-8")
-    out.with_suffix(".json").write_text(
-        retrieval_json(reports, adapters.embedder_name, today) + "\n", encoding="utf-8"
+            for ingest in ingests
+            for store in adapters.stores.values()
+        ],
+        worker=IngestWorker(queue=adapters.queue, stores=adapters.stores, ingests=ingests),
+        evaluations={
+            c: EvaluateRetrieval(embedder=adapters.embedder, index=adapters.index, collection=c)
+            for c in STRATEGIES
+        },
+        comparison=CompareEmbedders(
+            stores=list(adapters.stores.values()),
+            parser=parser,
+            extractor=adapters.extractor,
+            chunker=STRATEGIES["corpus-semantic"],
+            new_index=InMemoryVectorIndex,
+        ),
+        candidates=adapters.candidates,
+        baselines=adapters.baselines,
+        embedder_name=adapters.embedder_name,
     )
-    print(markdown)
-    return 0 if all(r.hit_rate == 1 for r in reports.values()) else 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    corpus = Path(os.environ.get("CORPUS_DIR", "data/corpus"))
+    raise SystemExit(main(sys.argv[1:], commands(build(os.environ.get("ENV", "local"), corpus))))

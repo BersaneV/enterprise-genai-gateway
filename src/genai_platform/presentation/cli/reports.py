@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 
-from genai_platform.application.evaluation import RetrievalReport
+from genai_platform.application.evaluation import EmbedderTrial, RetrievalReport
 from genai_platform.application.ingestion import SyncReport
 
 HEADER = (
@@ -86,3 +86,45 @@ def retrieval_json(reports: Mapping[str, RetrievalReport], embedder: str, today:
         },
         indent=2,
     )
+
+
+def embedders_markdown(trials: Sequence[EmbedderTrial], chosen: EmbedderTrial, today: date) -> str:
+    rows = [
+        f"| `{t.name}`{' (baseline)' if t.baseline else ''} | {t.dimensions} | "
+        f"{t.report.hit_rate:.2f} | {t.report.mrr:.2f} | {t.query_ms:.0f} | "
+        f"{t.ingest_seconds:.1f} |"
+        for t in trials
+    ]
+    header = [
+        "# Slice 1 embedder comparison",
+        "",
+        f"Date: {today.isoformat()}. Same corpus (parsed once), semantic chunking (800 chars), a",
+        "fresh in-memory index per embedder, golden set `evals/golden/slice-01.json`, top 5.",
+        "",
+        "| Embedder | Dims | Hit rate | MRR | Query ms (embed + search) | Corpus embed s |",
+        "|---|---|---|---|---|---|",
+    ]
+    footer = [
+        "",
+        f"**Chosen: `{chosen.name}`** (best hit rate, then MRR, then query latency, among model",
+        "candidates). The hashing baseline is lexical: it scores well here because the golden",
+        "queries reuse the documents' words. CI uses it; it is never chosen for real retrieval.",
+        "",
+    ]
+    return "\n".join([*header, *rows, *footer])
+
+
+def embedders_json(trials: Sequence[EmbedderTrial], chosen: EmbedderTrial, today: date) -> str:
+    rows = [
+        {
+            "name": t.name,
+            "baseline": t.baseline,
+            "dimensions": t.dimensions,
+            "hit_rate": t.report.hit_rate,
+            "mrr": t.report.mrr,
+            "query_ms": round(t.query_ms, 1),
+            "ingest_seconds": round(t.ingest_seconds, 2),
+        }
+        for t in trials
+    ]
+    return json.dumps({"date": today.isoformat(), "chosen": chosen.name, "trials": rows}, indent=2)
