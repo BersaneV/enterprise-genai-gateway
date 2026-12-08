@@ -6,11 +6,22 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+  "alembic>=1.20,<2",
+  "boto3>=1.44,<2",
+  "pg8000>=1.31,<2",
+  "sqlalchemy>=2.1,<2.2",
+]
+
+[project.optional-dependencies]
+# Local parsing of PDF (tables), DOCX and audio (ASR). Pulls torch, so CI does not install it.
+docling = ["docling[asr]>=2.157,<3"]
 
 [dependency-groups]
 dev = [
+  "hypothesis>=6.170,<7",
   "import-linter>=2.1",
+  "moto[s3,sqs]>=5.2.7,<6",
   "mypy>=1.13",
   "pytest>=8.3",
   "pytest-cov>=6.0",
@@ -31,6 +42,10 @@ members = ["infra"]
 line-length = 100
 target-version = "py312"
 
+[tool.ruff.format]
+# Slice 1 oracle files are frozen byte for byte at their own commit (see CONTRIBUTING: oracle first).
+exclude = ["tests/oracle/**", "tests/contract/**", "tests/doubles.py", "tests/conftest.py"]
+
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "N", "PT", "PL"]
 
@@ -39,22 +54,34 @@ known-first-party = ["genai_platform", "coverage_check", "stacks"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101", "S603", "PLR2004"]
+"tests/{oracle,contract}/**" = ["E501", "PT018", "S106", "PLC0415", "RUF007", "RUF100"]
+"tests/conftest.py" = ["PLC0415", "PT022"]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
 files = ["src", "tools", "tests", "infra"]
-mypy_path = "tools:infra"
+mypy_path = "src:tools:infra:tests"
 explicit_package_bases = true
 exclude = ["cdk\\.out"]
 
+[[tool.mypy.overrides]]
+module = ["boto3", "boto3.*", "botocore.*", "pg8000", "pg8000.*", "moto", "moto.*", "docling.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The frozen slice 1 oracle types spans with a settable Protocol; TextSpan is a frozen dataclass.
+module = ["oracle.test_chunking_properties"]
+disable_error_code = ["arg-type", "return-value"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "infra/tests"]
-pythonpath = ["tools", "infra"]
+pythonpath = ["tools", "infra", "tests"]
 addopts = "-ra --strict-markers --cov=src --cov=tools --cov-report=term-missing"
 
 [tool.importlinter]
 root_package = "genai_platform"
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Clean architecture: dependencies point inward"
@@ -65,4 +92,15 @@ layers = [
   "presentation | infrastructure",
   "application",
   "domain",
+]
+# A loose module directly under genai_platform (outside the four layers) is rejected.
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Inner layers stay free of SDKs, drivers and frameworks"
+type = "forbidden"
+source_modules = ["genai_platform.domain", "genai_platform.application"]
+forbidden_modules = [
+  "alembic", "boto3", "botocore", "docling", "fastapi", "httpx", "moto", "pg8000",
+  "PIL", "pydantic", "requests", "sqlalchemy",
 ]

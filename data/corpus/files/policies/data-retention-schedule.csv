@@ -1,0 +1,8 @@
+record_type,system_of_record,retention_period,disposal_method,owner
+Customer contracts,Contract repository,7 years after contract end,Secure deletion and certificate of destruction,Legal
+Payroll records,HR platform,6 years,Secure deletion,People Operations
+Security audit logs,Central log archive,1 year online and 6 years in cold storage,Automatic expiry,Security Engineering
+Support tickets,Helpdesk,3 years,Automatic expiry,Customer Support
+Job applicant resumes,Recruiting system,18 months after the position closes,Secure deletion,People Operations
+Backup snapshots,Backup vault,35 days,Automatic expiry,Infrastructure
+Marketing email consents,CRM,Until consent is withdrawn plus 2 years,Secure deletion,Marketing
