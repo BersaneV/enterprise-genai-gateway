@@ -37,20 +37,22 @@ ROOT = Path(__file__).resolve().parents[3]
 POLICY = Path(os.environ.get("POLICY_FILE", ROOT / "policies" / "guardrails.yaml"))
 
 
+def audit_log(env: str) -> AuditLog:
+    if env == "local":
+        return PostgresAuditLog(os.environ["DATABASE_URL"])
+    return DynamoAuditLog(boto3.client("dynamodb"), os.environ["AUDIT_TABLE"])
+
+
 def guardrails_and_audit(env: str) -> tuple[GuardrailEngine, AuditLog]:
     if env == "local":
-        return LocalGuardrailEngine.from_policy(POLICY), PostgresAuditLog(
-            os.environ["DATABASE_URL"]
-        )
-    return (
-        BedrockGuardrailEngine(
-            boto3.client("bedrock-runtime"),
-            boto3.client("comprehend"),
-            guardrail_id=os.environ["GUARDRAIL_ID"],
-            guardrail_version=os.environ.get("GUARDRAIL_VERSION", "1"),
-        ),
-        DynamoAuditLog(boto3.client("dynamodb"), os.environ["AUDIT_TABLE"]),
+        return LocalGuardrailEngine.from_policy(POLICY), audit_log(env)
+    engine = BedrockGuardrailEngine(
+        boto3.client("bedrock-runtime"),
+        boto3.client("comprehend"),
+        guardrail_id=os.environ["GUARDRAIL_ID"],
+        guardrail_version=os.environ.get("GUARDRAIL_VERSION", "1"),
     )
+    return engine, audit_log(env)
 
 
 def text_to_sql(
