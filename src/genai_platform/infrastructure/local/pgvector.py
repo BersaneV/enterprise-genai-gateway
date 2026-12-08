@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 from collections.abc import Collection, Sequence
 
+import pg8000.native
+
 from genai_platform.domain.answers import content_words
 from genai_platform.domain.documents import Chunk, SearchHit
-from genai_platform.infrastructure.local.postgres import connect
+from genai_platform.infrastructure.local.postgres import PerThreadConnection
 
 
 def _literal(vector: Sequence[float]) -> str:
@@ -16,7 +18,11 @@ def _literal(vector: Sequence[float]) -> str:
 
 class PgVectorIndex:
     def __init__(self, database_url: str) -> None:
-        self._db = connect(database_url)
+        self._conn = PerThreadConnection(database_url)
+
+    @property
+    def _db(self) -> pg8000.native.Connection:
+        return self._conn.db
 
     def upsert(self, collection: str, chunks: Sequence[Chunk]) -> None:
         for c in chunks:

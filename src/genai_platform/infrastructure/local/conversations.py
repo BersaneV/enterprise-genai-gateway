@@ -4,13 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import pg8000.native
+
 from genai_platform.domain.answers import Message
-from genai_platform.infrastructure.local.postgres import connect
+from genai_platform.infrastructure.local.postgres import PerThreadConnection
 
 
 class PostgresConversationStore:
     def __init__(self, database_url: str) -> None:
-        self._db = connect(database_url)
+        self._conn = PerThreadConnection(database_url)
+
+    @property
+    def _db(self) -> pg8000.native.Connection:
+        return self._conn.db
 
     def history(self, conversation_id: str, limit: int = 20) -> list[Message]:
         rows = self._db.run(
