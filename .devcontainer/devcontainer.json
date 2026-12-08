@@ -1,0 +1,10 @@
+{
+  "name": "enterprise-genai-gateway",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "postCreateCommand": "pipx install uv && uv sync --all-packages --locked",
+  "forwardPorts": [6006, 5432]
+}

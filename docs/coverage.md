@@ -1,0 +1,137 @@
+# AIP-C01 coverage map
+
+Every skill of the [AWS Certified Generative AI Developer – Professional (AIP-C01) exam guide](https://docs.aws.amazon.com/aws-certification/latest/ai-professional-01/ai-professional-01.html)
+(5 domains, 20 tasks, 98 skills) is mapped to the slice that implements it and to the evidence that proves it.
+`tools/coverage_check.py` validates this file against the guide on every CI run: a missing, duplicated or
+unknown skill fails the build, and a skill marked `done` must point to evidence that exists.
+
+**Levels**
+
+- **E** (executable): runs and is tested locally (`ENV=local`); evidence includes a test.
+- **I** (infrastructure): exists as CDK code, synthesized and checked by cdk-nag and checkov; evidence is under `infra/`.
+- **D** (documented): needs paid hardware, a proprietary product or production scale; evidence is an ADR under `docs/`.
+
+Skill descriptions are short paraphrases; the official wording is in the guide.
+
+## Domain 1 – Foundation Model Integration, Data Management, and Compliance (31%)
+
+| ID | Skill | Level | Slice | Status | Evidence |
+|---|---|---|---|---|---|
+| 1.1.1 | Architecture aligned to business needs and technical constraints | D | 10 | planned |  |
+| 1.1.2 | Proof of concept validating feasibility, performance and value | E | 2 | planned |  |
+| 1.1.3 | Standardized components (Well-Architected Generative AI Lens) | D | 10 | planned |  |
+| 1.2.1 | FM selection through benchmarks and capability analysis | E | 5 | planned |  |
+| 1.2.2 | Dynamic model selection and provider switching without code changes (AppConfig) | E | 5 | planned |  |
+| 1.2.3 | Resilience: circuit breakers, cross-Region inference, graceful degradation | E | 5 | planned |  |
+| 1.2.4 | FM customization lifecycle: LoRA adapters, model registry, rollback, retirement | E | 8 | planned |  |
+| 1.3.1 | Data validation workflows with quality metrics | E | 1 | planned |  |
+| 1.3.2 | Processing of text, image, audio and tabular data | E | 1 | planned |  |
+| 1.3.3 | Input formatting to model-specific request schemas | E | 2 | planned |  |
+| 1.3.4 | Input quality enhancement: entity extraction, normalization | E | 1 | planned |  |
+| 1.4.1 | Vector store architecture for semantic retrieval | E | 1 | planned |  |
+| 1.4.2 | Metadata framework: authorship, domain tags, versions | E | 1 | planned |  |
+| 1.4.3 | Scalable vector architecture: multi-index, hierarchical indexing | E | 1 | planned |  |
+| 1.4.4 | Connectors to document systems and wikis | E | 1 | planned |  |
+| 1.4.5 | Vector store maintenance: change detection, incremental sync | E | 1 | planned |  |
+| 1.5.1 | Document segmentation: fixed, semantic and hierarchical chunking | E | 1 | planned |  |
+| 1.5.2 | Embedding model selection and batch generation | E | 1 | planned |  |
+| 1.5.3 | Vector search deployment (pgvector, Knowledge Bases) | E | 1 | planned |  |
+| 1.5.4 | Hybrid keyword and vector search with reranking | E | 2 | planned |  |
+| 1.5.5 | Query expansion, decomposition and transformation | E | 2 | planned |  |
+| 1.5.6 | Retrieval exposed through function calling and MCP | E | 4 | planned |  |
+| 1.6.1 | Model instruction framework: roles, templates, response formats | E | 2 | planned |  |
+| 1.6.2 | Context-maintaining conversations: history, clarification, intent | E | 2 | planned |  |
+| 1.6.3 | Prompt governance: versioned templates, approvals, usage audit | E | 2 | planned |  |
+| 1.6.4 | Prompt quality assurance: output verification, regression tests | E | 7 | planned |  |
+| 1.6.5 | Iterative prompt refinement: structured inputs, chain-of-thought, feedback loops | E | 7 | planned |  |
+| 1.6.6 | Complex prompt systems: chains, conditional branching, pre/post-processing | E | 4 | planned |  |
+
+## Domain 2 – Implementation and Integration (26%)
+
+| ID | Skill | Level | Slice | Status | Evidence |
+|---|---|---|---|---|---|
+| 2.1.1 | Agents with memory and state (Strands Agents, Agent Squad, MCP) | E | 4 | planned |  |
+| 2.1.2 | Multi-step problem solving with ReAct | E | 4 | planned |  |
+| 2.1.3 | Safeguarded workflows: stopping conditions, timeouts, resource boundaries | E | 4 | planned |  |
+| 2.1.4 | Model coordination: specialized models, ensembles, aggregation | E | 4 | planned |  |
+| 2.1.5 | Human-in-the-loop review and approval | E | 4 | planned |  |
+| 2.1.6 | Reliable tool integrations: standard definitions, parameter validation, error handling | E | 4 | planned |  |
+| 2.1.7 | MCP servers: stateless on Lambda, complex on ECS, MCP clients | E | 4 | planned |  |
+| 2.2.1 | FM deployment options: on-demand, provisioned throughput, SageMaker endpoints | I | 9 | planned |  |
+| 2.2.2 | LLM deployment challenges: GPU, memory and token capacity in containers | D | 10 | planned |  |
+| 2.2.3 | Deployment optimization: smaller models, API-based model cascading | E | 5 | planned |  |
+| 2.3.1 | Enterprise connectivity: legacy APIs, event-driven loose coupling | E | 4 | planned |  |
+| 2.3.2 | GenAI added to existing apps: webhooks, EventBridge integrations | E | 4 | planned |  |
+| 2.3.3 | Secure access: identity federation, RBAC for models and data, least privilege | E | 5 | planned |  |
+| 2.3.4 | Cross-environment compliance: Outposts, Wavelength, on-premises routing | D | 10 | planned |  |
+| 2.3.5 | CI/CD and GenAI gateway: tests, security scans, rollback, central abstraction | E | 5 | planned |  |
+| 2.4.1 | Synchronous and asynchronous model calls with request validation | E | 2 | planned |  |
+| 2.4.2 | Real-time streaming (server-sent events) | E | 2 | planned |  |
+| 2.4.3 | Resilient FM calls: backoff, rate limiting, fallbacks, tracing | E | 5 | planned |  |
+| 2.4.4 | Model routing: static, content-based and metrics-based | E | 5 | planned |  |
+| 2.5.1 | FM API interfaces: streaming, token limits, timeout retries | E | 2 | planned |  |
+| 2.5.2 | Accessible AI interfaces: UI components, OpenAPI | E | 2 | planned |  |
+| 2.5.3 | Business system enhancement: document processing, Bedrock Data Automation | E | 1 | planned |  |
+| 2.5.4 | Developer productivity with Amazon Q Developer | D | 10 | planned |  |
+| 2.5.5 | Advanced GenAI apps: agent orchestration, prompt chaining | E | 4 | planned |  |
+| 2.5.6 | Troubleshooting with log queries and FM call tracing | E | 6 | planned |  |
+
+## Domain 3 – AI Safety, Security, and Governance (20%)
+
+| ID | Skill | Level | Slice | Status | Evidence |
+|---|---|---|---|---|---|
+| 3.1.1 | Input content safety and moderation | E | 3 | planned |  |
+| 3.1.2 | Output safety; text-to-SQL for deterministic answers | E | 3 | planned |  |
+| 3.1.3 | Hallucination reduction: grounding, confidence scoring, JSON Schema outputs | E | 3 | planned |  |
+| 3.1.4 | Defense in depth: pre-filters, model guardrails, post-validation | E | 3 | planned |  |
+| 3.1.5 | Threat detection: prompt injection, jailbreak, adversarial testing | E | 3 | planned |  |
+| 3.2.1 | Protected environments: VPC endpoints, IAM data-access policies | I | 9 | planned |  |
+| 3.2.2 | Privacy-preserving systems: PII detection, retention policies | E | 3 | planned |  |
+| 3.2.3 | Data masking and anonymization | E | 3 | planned |  |
+| 3.3.1 | Compliance framework: model cards, data lineage, decision logs | E | 3 | planned |  |
+| 3.3.2 | Source traceability: attribution tags, audit logging | E | 3 | planned |  |
+| 3.3.3 | Organizational governance aligned to responsible AI principles | D | 10 | planned |  |
+| 3.3.4 | Continuous safety monitoring: misuse, drift, policy violations | E | 6 | planned |  |
+| 3.4.1 | Transparent outputs: reasoning display, confidence, source attribution | E | 2 | planned |  |
+| 3.4.2 | Fairness evaluation: A/B tests, LLM-as-a-judge | E | 7 | planned |  |
+| 3.4.3 | Policy-compliant systems: guardrails from policy, automated compliance checks | E | 3 | planned |  |
+
+## Domain 4 – Operational Efficiency and Optimization for GenAI Applications (12%)
+
+| ID | Skill | Level | Slice | Status | Evidence |
+|---|---|---|---|---|---|
+| 4.1.1 | Token efficiency: estimation, context pruning, response limits | E | 5 | planned |  |
+| 4.1.2 | Cost-effective model selection: tiering by query complexity | E | 5 | planned |  |
+| 4.1.3 | Throughput and utilization: batching, capacity planning | E | 5 | planned |  |
+| 4.1.4 | Caching: semantic cache, request hashing, prompt caching | E | 5 | planned |  |
+| 4.2.1 | Latency and cost balance: streaming, parallel requests, benchmarking | E | 5 | planned |  |
+| 4.2.2 | Retrieval performance: index optimization, hybrid scoring | E | 2 | planned |  |
+| 4.2.3 | Throughput optimization: batch inference, concurrency control | E | 5 | planned |  |
+| 4.2.4 | Model parameter tuning: temperature, top-p, A/B tests | E | 7 | planned |  |
+| 4.2.5 | Resource allocation: token capacity planning and utilization monitoring | E | 6 | planned |  |
+| 4.2.6 | Workflow optimization: call profiling, vector query tuning | E | 6 | planned |  |
+| 4.3.1 | Holistic observability: metrics, FM interaction tracing, dashboards | E | 6 | planned |  |
+| 4.3.2 | GenAI KPIs: token usage, quality, hallucination rate, cost anomalies | E | 6 | planned |  |
+| 4.3.3 | Integrated observability: business impact, compliance, audit views | E | 6 | planned |  |
+| 4.3.4 | Tool performance: call patterns, multi-agent coordination tracking | E | 6 | planned |  |
+| 4.3.5 | Vector store operations: performance monitoring, index health | E | 6 | planned |  |
+| 4.3.6 | GenAI failure troubleshooting: golden datasets, output diffing, reasoning traces | E | 7 | planned |  |
+
+## Domain 5 – Testing, Validation, and Troubleshooting (11%)
+
+| ID | Skill | Level | Slice | Status | Evidence |
+|---|---|---|---|---|---|
+| 5.1.1 | Output quality assessment: relevance, accuracy, consistency, fluency | E | 7 | planned |  |
+| 5.1.2 | Model evaluation: multi-model, A/B and canary, cost-performance | E | 7 | planned |  |
+| 5.1.3 | User-centered evaluation: feedback, ratings, annotation | E | 7 | planned |  |
+| 5.1.4 | Quality assurance: continuous evaluation, regression, deployment gates | E | 7 | planned |  |
+| 5.1.5 | Multi-perspective evaluation: RAG metrics, LLM-as-a-judge, human feedback | E | 7 | planned |  |
+| 5.1.6 | Retrieval quality testing: relevance, context matching, latency | E | 7 | planned |  |
+| 5.1.7 | Agent evaluation: task completion, tool usage, reasoning quality | E | 7 | planned |  |
+| 5.1.8 | Stakeholder reporting: automated reports, model comparisons | E | 7 | planned |  |
+| 5.1.9 | Deployment validation: synthetic workflows, drift and consistency checks | E | 7 | planned |  |
+| 5.2.1 | Content handling: context overflow, dynamic chunking, truncation | E | 7 | planned |  |
+| 5.2.2 | FM integration diagnostics: error logging, request validation | E | 7 | planned |  |
+| 5.2.3 | Prompt troubleshooting: testing framework, version comparison | E | 7 | planned |  |
+| 5.2.4 | Retrieval troubleshooting: embedding diagnostics, drift, chunking fixes | E | 7 | planned |  |
+| 5.2.5 | Prompt maintenance: template tests, schema validation, observability | E | 7 | planned |  |
