@@ -1,6 +1,7 @@
 """Ingestion CLI: parse arguments, run the use cases the composition root injects, write reports.
 
-ingest                 sync every store into every collection through the job queue
+ingest                 sync every store into every collection through the job queue; exits 1
+                       when any document failed
 eval GOLDEN [--k 5]    score the golden set per collection and compare candidate embedders
 """
 
@@ -75,7 +76,7 @@ def main(
         for collection, report in reports.items():
             report.removed = removed.get(collection, [])
         print(ingestion_table(reports))
-        return 0
+        return 1 if any(r.failed for r in reports.values()) else 0
     cases, day = load_golden(args.golden), today or date.today()
     retrieval = {c: e.execute(cases, args.k) for c, e in commands.evaluations.items()}
     trials = commands.comparison.execute(

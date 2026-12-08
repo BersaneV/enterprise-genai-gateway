@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
@@ -181,7 +182,8 @@ class SyncCorpus:
 class IngestWorker:
     """Drains a queue shared by several collections; each job goes to its collection's use case.
 
-    A job that keeps failing is dropped after MAX_ATTEMPTS and reported.
+    A transient failure waits an exponential backoff (backoff_seconds * 2**(attempt-1)) before the
+    job goes back to the queue; a job that keeps failing is dropped after MAX_ATTEMPTS and reported.
     """
 
     def __init__(
@@ -190,9 +192,12 @@ class IngestWorker:
         queue: JobQueue,
         stores: Mapping[str, DocumentStore],
         ingests: Sequence[IngestDocument],
+        backoff_seconds: float = 1.0,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._queue, self._stores = queue, stores
         self._ingests = {i.collection: i for i in ingests}
+        self._backoff, self._sleep = backoff_seconds, sleep
 
     def run(self) -> dict[str, SyncReport]:
         reports: dict[str, SyncReport] = {c: SyncReport() for c in self._ingests}
@@ -210,6 +215,7 @@ class IngestWorker:
             report.failed[uri] = f"{type(error).__name__}: {error}"  # permanent: no retry
         except Exception as error:
             if job.attempts < MAX_ATTEMPTS:
+                self._sleep(self._backoff * 2 ** (job.attempts - 1))
                 self._queue.fail(job)
                 return
             report.failed[uri] = f"gave up after {job.attempts} attempts: {error}"

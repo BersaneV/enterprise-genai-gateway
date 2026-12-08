@@ -150,8 +150,13 @@ def test_worker_retries_transient_errors_and_drops_permanent_ones() -> None:
             Job("3", {"store": "mem", "uri": "mem/a.md", "collection": "w"}, 3),
         ]
     )
-    report = IngestWorker(queue=queue, stores={"mem": store}, ingests=[ingest]).run()["w"]
+    waits: list[float] = []
+    worker = IngestWorker(
+        queue=queue, stores={"mem": store}, ingests=[ingest], backoff_seconds=0.5, sleep=waits.append
+    )
+    report = worker.run()["w"]
     assert queue.failed == ["1"], "transient error with attempts left goes back to the queue"
+    assert waits == [0.5], "backoff before the retry, none for permanent errors or give-ups"
     assert queue.completed == ["2", "3"]
     assert set(report.failed) == {"mem/b.bin", "mem/a.md"}
     assert "gave up after 3 attempts" in report.failed["mem/a.md"]
