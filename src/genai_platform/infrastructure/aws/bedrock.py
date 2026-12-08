@@ -1,0 +1,148 @@
+"""Amazon Bedrock adapters: Converse / ConverseStream (LLMProvider), Rerank (Reranker) and
+Prompt Management (PromptRegistry). The client is injected; tests use Stubber, never AWS."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping, Sequence
+from typing import Any
+
+from botocore.exceptions import (
+    BotoCoreError,
+    ClientError,
+    ConnectTimeoutError,
+    ReadTimeoutError,
+)
+
+from genai_platform.application.ports import Completion, LLMError, LLMTimeoutError
+from genai_platform.domain.answers import Message, PromptTemplate
+
+TIMEOUT_CODES = {"ModelTimeoutException", "RequestTimeout", "RequestTimeoutException"}
+
+
+def _llm_error(model: str, error: Exception) -> LLMError:
+    if isinstance(error, ReadTimeoutError | ConnectTimeoutError):
+        return LLMTimeoutError(f"{model}: {error}")
+    if isinstance(error, ClientError) and error.response["Error"]["Code"] in TIMEOUT_CODES:
+        return LLMTimeoutError(f"{model}: {error}")
+    return LLMError(f"{model}: {error}")
+
+
+class BedrockConverse:
+    """Converse API: one request schema for every Bedrock chat model (messages + system blocks)."""
+
+    def __init__(self, client: Any, model_id: str) -> None:
+        self._bedrock, self.model = client, model_id
+
+    def _request(
+        self, messages: Sequence[Message], system: str, max_tokens: int, temperature: float
+    ) -> dict[str, Any]:
+        return {
+            "modelId": self.model,
+            "messages": [{"role": m.role, "content": [{"text": m.content}]} for m in messages],
+            "system": [{"text": system}],
+            "inferenceConfig": {"maxTokens": max_tokens, "temperature": temperature},
+        }
+
+    def complete(
+        self, messages: Sequence[Message], *, system: str, max_tokens: int, temperature: float = 0.0
+    ) -> Completion:
+        try:
+            out = self._bedrock.converse(**self._request(messages, system, max_tokens, temperature))
+        except (ClientError, BotoCoreError) as error:
+            raise _llm_error(self.model, error) from error
+        text = "".join(b.get("text", "") for b in out["output"]["message"]["content"])
+        usage = out.get("usage", {})
+        return Completion(
+            text,
+            int(usage.get("inputTokens", 0)),
+            int(usage.get("outputTokens", 0)),
+            out["stopReason"],
+        )
+
+    def stream(
+        self, messages: Sequence[Message], *, system: str, max_tokens: int, temperature: float = 0.0
+    ) -> Iterator[str]:
+        try:
+            out = self._bedrock.converse_stream(
+                **self._request(messages, system, max_tokens, temperature)
+            )
+            for event in out["stream"]:
+                if text := event.get("contentBlockDelta", {}).get("delta", {}).get("text"):
+                    yield str(text)
+                for key, value in event.items():
+                    if key.endswith("Exception"):  # in-stream error events
+                        raise LLMError(f"{self.model}: {key}: {value.get('message', '')}")
+        except (ClientError, BotoCoreError) as error:
+            raise _llm_error(self.model, error) from error
+
+
+class BedrockReranker:
+    """Bedrock Rerank (bedrock-agent-runtime) with a reranking model such as Cohere Rerank 3.5."""
+
+    def __init__(self, client: Any, model_arn: str) -> None:
+        self._agent, self._model_arn = client, model_arn
+
+    def rerank(self, query: str, passages: Sequence[str], top_k: int) -> list[tuple[int, float]]:
+        if not passages:
+            return []
+        out = self._agent.rerank(
+            queries=[{"type": "TEXT", "textQuery": {"text": query}}],
+            sources=[
+                {
+                    "type": "INLINE",
+                    "inlineDocumentSource": {"type": "TEXT", "textDocument": {"text": p}},
+                }
+                for p in passages
+            ],
+            rerankingConfiguration={
+                "type": "BEDROCK_RERANKING_MODEL",
+                "bedrockRerankingConfiguration": {
+                    "numberOfResults": min(top_k, len(passages)),
+                    "modelConfiguration": {"modelArn": self._model_arn},
+                },
+            },
+        )
+        ranked = [(int(r["index"]), float(r["relevanceScore"])) for r in out["results"]]
+        return sorted(ranked, key=lambda pair: -pair[1])[:top_k]
+
+
+class BedrockPromptRegistry:
+    """Bedrock Prompt Management: a prompt id per name; versions are immutable snapshots.
+
+    shortcut: no approval field in Prompt Management, so a published numbered version counts as
+    approved (DRAFT is never served); upgrade by tagging versions when approvals live in AWS.
+    """
+
+    def __init__(self, client: Any, prompt_ids: Mapping[str, str]) -> None:
+        self._agent, self._ids = client, prompt_ids
+
+    def get(self, name: str, version: str | None = None) -> PromptTemplate:
+        if name not in self._ids:
+            raise KeyError(f"no prompt named {name!r}")
+        if version is None:
+            listed = self._agent.list_prompts(promptIdentifier=self._ids[name])["promptSummaries"]
+            numbered = [p["version"] for p in listed if p["version"] != "DRAFT"]
+            if not numbered:
+                raise KeyError(f"no published version of {name!r}")
+            version = max(numbered, key=int)
+        out = self._agent.get_prompt(promptIdentifier=self._ids[name], promptVersion=version)
+        variant = next(v for v in out["variants"] if v["name"] == out["defaultVariant"])
+        chat = variant["templateConfiguration"]["chat"]  # CHAT template: system + user message
+        variables = tuple(v["name"] for v in chat.get("inputVariables", []))
+        user = next(m for m in chat["messages"] if m["role"] == "user")
+        return PromptTemplate(
+            name=name,
+            version=str(out["version"]),
+            system="\n".join(b["text"] for b in chat.get("system", []) if "text" in b),
+            template=_from_mustache("".join(b.get("text", "") for b in user["content"]), variables),
+            approved_by="bedrock-prompt-management",
+            variables=variables,
+        )
+
+
+def _from_mustache(text: str, variables: Sequence[str]) -> str:
+    """Prompt Management writes {{var}}; the domain template uses str.format ({var}, {{ }})."""
+    for var in variables:
+        text = text.replace("{{" + var + "}}", "\x00" + var + "\x01")
+    text = text.replace("{", "{{").replace("}", "}}")
+    return text.replace("\x00", "{").replace("\x01", "}")
