@@ -68,6 +68,17 @@ def test_planned_fails_only_in_strict_mode() -> None:
         ("E", "`README.md`", "1.1.1: level E needs a test as evidence"),
         ("I", "`README.md`", "1.1.1: level I needs an infra/ file as evidence"),
         ("D", "`infra/app.py`", "1.1.1: level D needs a docs/ file as evidence"),
+        (
+            "E",
+            "`/etc/hosts` `tests/test_coverage_check.py`",
+            "1.1.1: evidence must be a relative path inside the repository: /etc/hosts",
+        ),
+        (
+            "E",
+            "`tests/../README.md` `tests/test_coverage_check.py`",
+            "1.1.1: evidence must be a relative path inside the repository: tests/../README.md",
+        ),
+        ("E", "`tests` `tests/test_coverage_check.py`", "1.1.1: evidence must be a file: tests"),
     ],
 )
 def test_done_needs_matching_evidence(level: str, evidence: str, expected: str) -> None:

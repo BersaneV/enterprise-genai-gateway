@@ -51,4 +51,4 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: |
           uv export --all-packages --no-emit-workspace --format requirements-txt > requirements.txt
-          uv tool run pip-audit --disable-pip --strict -r requirements.txt
+          uv tool run pip-audit@2.10.1 --disable-pip --strict -r requirements.txt

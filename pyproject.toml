@@ -55,6 +55,7 @@ addopts = "-ra --strict-markers --cov=src --cov=tools --cov-report=term-missing"
 
 [tool.importlinter]
 root_package = "genai_platform"
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Clean architecture: dependencies point inward"
@@ -65,4 +66,15 @@ layers = [
   "presentation | infrastructure",
   "application",
   "domain",
+]
+# A loose module directly under genai_platform (outside the four layers) is rejected.
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Inner layers stay free of SDKs, drivers and frameworks"
+type = "forbidden"
+source_modules = ["genai_platform.domain", "genai_platform.application"]
+forbidden_modules = [
+  "alembic", "boto3", "botocore", "docling", "fastapi", "httpx", "moto", "pg8000",
+  "PIL", "pydantic", "requests", "sqlalchemy",
 ]

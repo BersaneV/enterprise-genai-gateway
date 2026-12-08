@@ -37,10 +37,22 @@ def _is_test(path: str) -> bool:
     return "tests" in p.parts or p.name.startswith("test_") or ".test." in p.name
 
 
+def _path_error(sid: str, path: str, root: Path) -> str:
+    p = Path(path)
+    if p.is_absolute() or ".." in p.parts:
+        return f"{sid}: evidence must be a relative path inside the repository: {path}"
+    if not (root / p).exists():
+        return f"{sid}: evidence not found: {path}"
+    if not (root / p).is_file():
+        return f"{sid}: evidence must be a file: {path}"
+    return ""
+
+
 def _evidence_errors(sid: str, level: str, paths: list[str], root: Path) -> list[str]:
     if not paths:
         return [f"{sid}: done without evidence"]
-    errors = [f"{sid}: evidence not found: {p}" for p in paths if not (root / p).exists()]
+    errors = [_path_error(sid, p, root) for p in paths]
+    errors = [e for e in errors if e]
     if level == "E" and not any(_is_test(p) for p in paths):
         errors.append(f"{sid}: level E needs a test as evidence")
     if level == "I" and not any(p.startswith("infra/") for p in paths):
