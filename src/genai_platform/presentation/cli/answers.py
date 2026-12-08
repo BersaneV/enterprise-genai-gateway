@@ -48,6 +48,7 @@ def main(
         started = time.perf_counter()
         answer = answers.execute(case.query)
         latencies.append(time.perf_counter() - started)
+        confidences.append(answer.confidence)
         rank = next(
             (
                 c.number
