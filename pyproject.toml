@@ -9,8 +9,13 @@ requires-python = ">=3.12"
 dependencies = [
   "alembic>=1.20,<2",
   "boto3>=1.44,<2",
+  "fastapi>=0.165,<0.166",
+  "fastembed>=0.9.1,<0.10",
   "pg8000>=1.31,<2",
+  "python-multipart>=0.0.34,<0.1",
+  "pyyaml>=6.0.4,<7",
   "sqlalchemy>=2.1,<2.2",
+  "uvicorn>=0.56,<0.57",
 ]
 
 [project.optional-dependencies]
@@ -19,13 +24,15 @@ docling = ["docling[asr]>=2.157,<3"]
 
 [dependency-groups]
 dev = [
+  "httpx>=0.29,<0.30",
   "hypothesis>=6.170,<7",
   "import-linter>=2.1",
-  "moto[s3,sqs]>=5.2.7,<6",
+  "moto[dynamodb,s3,sqs]>=5.2.7,<6",
   "mypy>=1.13",
   "pytest>=8.3",
   "pytest-cov>=6.0",
   "ruff>=0.8",
+  "types-pyyaml>=6.0.12,<7",
 ]
 
 [build-system]
@@ -66,7 +73,9 @@ explicit_package_bases = true
 exclude = ["cdk\\.out"]
 
 [[tool.mypy.overrides]]
-module = ["boto3", "boto3.*", "botocore.*", "pg8000", "pg8000.*", "moto", "moto.*", "docling.*"]
+module = [
+  "boto3", "boto3.*", "botocore.*", "pg8000", "pg8000.*", "moto", "moto.*", "docling.*", "fastembed.*",
+]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

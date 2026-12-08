@@ -8,9 +8,10 @@ from __future__ import annotations
 import importlib.util
 import os
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import boto3
 
@@ -30,6 +31,7 @@ from genai_platform.infrastructure.aws.comprehend import ComprehendEntityExtract
 from genai_platform.infrastructure.aws.s3 import S3DocumentStore
 from genai_platform.infrastructure.aws.s3vectors import S3VectorsIndex
 from genai_platform.infrastructure.aws.sqs import SqsJobQueue
+from genai_platform.infrastructure.aws.textract import SUPPORTED as TEXTRACT_FORMATS
 from genai_platform.infrastructure.aws.textract import TextractParser
 from genai_platform.infrastructure.aws.titan import MODEL_ID, TitanEmbedder
 from genai_platform.infrastructure.local.embedders import HashingEmbedder, OllamaEmbedder
@@ -77,6 +79,17 @@ class CachedParser:
         return self._cache[doc.content_hash]
 
 
+class RoutingParser:
+    """Send each document to the parser that owns its extension; the rest go to the fallback."""
+
+    def __init__(self, routes: Mapping[str, Parser], fallback: Parser) -> None:
+        self._routes, self._fallback = routes, fallback
+
+    def parse(self, doc: SourceDocument) -> str:
+        suffix = PurePosixPath(doc.uri).suffix.lower()
+        return self._routes.get(suffix, self._fallback).parse(doc)
+
+
 def _local(corpus: Path) -> Adapters:
     ollama, db = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"), os.environ["DATABASE_URL"]
     converter: Converter | None = None
@@ -111,9 +124,11 @@ def _aws() -> Adapters:
         boto3.client("s3"), os.environ["CORPUS_BUCKET"], os.environ.get("CORPUS_PREFIX", "")
     )
     titan = TitanEmbedder(boto3.client("bedrock-runtime"))
+    textract = TextractParser(boto3.client("textract"))
     return Adapters(
         stores={store.name: store},
-        parser=TextractParser(boto3.client("textract")),
+        # Textract reads PDF and images; Markdown, HTML and CSV need no AWS call.
+        parser=RoutingParser(dict.fromkeys(TEXTRACT_FORMATS, textract), fallback=LocalParser()),
         extractor=ComprehendEntityExtractor(boto3.client("comprehend")),
         embedder=titan,
         index=S3VectorsIndex(boto3.client("s3vectors"), os.environ["VECTOR_BUCKET"]),

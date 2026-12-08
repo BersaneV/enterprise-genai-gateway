@@ -1,0 +1,131 @@
+"""Request and response contracts of the HTTP API (Pydantic v2); mapped from domain objects here."""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from genai_platform.domain.answers import (
+    Answer,
+    Citation,
+    QueryPlan,
+    confidence_label,
+    estimate_tokens,
+)
+
+MAX_INPUT_TOKENS = (
+    1000  # question budget; context and history have their own budget in the use case
+)
+MAX_OUTPUT_TOKENS = 1024
+
+Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+ConversationId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+
+
+class AskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: Question = Field(examples=["Who do we notify within one hour of a SEV-1 breach?"])
+    conversation_id: ConversationId | None = Field(
+        default=None, description="Continue a conversation; a new one is created when omitted."
+    )
+    max_tokens: int = Field(
+        default=512, ge=16, le=MAX_OUTPUT_TOKENS, description="Answer length cap."
+    )
+
+    @field_validator("question")
+    @classmethod
+    def _within_token_limit(cls, question: str) -> str:
+        if estimate_tokens(question) > MAX_INPUT_TOKENS:
+            raise ValueError(f"question exceeds the {MAX_INPUT_TOKENS}-token input limit")
+        return question
+
+
+class CitationOut(BaseModel):
+    number: int
+    doc_id: str
+    text: str = Field(description="The retrieved passage, verbatim.")
+    parent_text: str | None = Field(description="Wider context around the passage, if indexed.")
+    score: float = Field(ge=0, le=1, description="Rerank relevance.")
+    cited: bool = Field(
+        description="Sent to the model as context (fit in the token budget); [number] markers in"
+        " the answer show which passages it used."
+    )
+    metadata: dict[str, str]
+
+    @classmethod
+    def of(cls, c: Citation) -> CitationOut:
+        return cls(number=c.number, doc_id=c.doc_id, text=c.text, parent_text=c.parent_text,
+                   score=c.score, cited=c.cited, metadata=dict(c.metadata))  # fmt: skip
+
+
+class PlanOut(BaseModel):
+    original: str
+    rewritten: str
+    expansions: list[str]
+    sub_questions: list[str]
+
+    @classmethod
+    def of(cls, p: QueryPlan) -> PlanOut:
+        return cls(original=p.original, rewritten=p.rewritten, expansions=list(p.expansions),
+                   sub_questions=list(p.sub_questions))  # fmt: skip
+
+
+class SourcesOut(BaseModel):
+    citations: list[CitationOut]
+    confidence: float
+    confidence_label: Literal["low", "medium", "high"]
+    grounded: bool
+
+
+class TokenOut(BaseModel):
+    text: str
+
+
+class AnswerOut(BaseModel):
+    answer: str
+    grounded: bool = Field(description="False when no indexed passage supports an answer.")
+    clarification: bool = Field(description="The answer is a clarifying question.")
+    confidence: float = Field(ge=0, le=1)
+    confidence_label: Literal["low", "medium", "high"]
+    citations: list[CitationOut]
+    plan: PlanOut = Field(description="How the question was rewritten, expanded and decomposed.")
+    prompt: str = Field(description="Governed prompt template used, name@version.")
+    conversation_id: str
+    model: str
+
+    @classmethod
+    def of(cls, a: Answer, conversation_id: str, model: str) -> AnswerOut:
+        return cls(
+            answer=a.text,
+            grounded=a.grounded,
+            clarification=a.clarification,
+            confidence=a.confidence,
+            confidence_label=confidence_label(a.confidence),  # type: ignore[arg-type]
+            citations=[CitationOut.of(c) for c in a.citations],
+            plan=PlanOut.of(a.plan),
+            prompt=a.prompt,
+            conversation_id=conversation_id,
+            model=model,
+        )
+
+
+class JobOut(BaseModel):
+    id: str
+    status: Literal["queued", "running", "succeeded", "failed"]
+    result: AnswerOut | None = None
+    error: str | None = None
+
+
+class DocumentOut(BaseModel):
+    id: str
+    filename: str
+    doc_id: str
+    status: Literal["queued", "processing", "indexed", "failed"]
+    chunks: int = 0
+    error: str | None = None
+
+
+class ErrorOut(BaseModel):
+    detail: str

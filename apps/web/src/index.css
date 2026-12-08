@@ -1,0 +1,148 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/source-serif-4";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+
+
+
+/* Concept: an audit workpaper. Ledger-blue binding, ink on lightly tinted paper, highlighter on
+   the cited line, auditor's green tick for grounded answers, red pencil for gaps. See DESIGN.md. */
+@theme inline {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Source Serif 4 Variable", ui-serif, Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-heading: var(--font-sans);
+  --color-binding: var(--binding);
+  --color-binding-foreground: var(--binding-foreground);
+  --color-paper: var(--paper);
+  --color-highlight: var(--highlight);
+  --color-tick: var(--tick);
+  --color-amber: var(--amber);
+  --color-pencil: var(--pencil);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  --binding: oklch(0.31 0.065 256);
+  --binding-foreground: oklch(0.97 0.01 250);
+  --paper: oklch(0.985 0.004 250);
+  --highlight: oklch(0.92 0.115 98);
+  --tick: oklch(0.46 0.11 155);
+  --amber: oklch(0.48 0.11 65);
+  --pencil: oklch(0.5 0.18 27);
+  --background: oklch(0.955 0.008 250);
+  --foreground: oklch(0.24 0.035 262);
+  --card: var(--paper);
+  --card-foreground: var(--foreground);
+  --popover: var(--paper);
+  --popover-foreground: var(--foreground);
+  --primary: var(--binding);
+  --primary-foreground: var(--binding-foreground);
+  --secondary: oklch(0.93 0.012 250);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.93 0.012 250);
+  --muted-foreground: oklch(0.45 0.03 258);
+  --accent: oklch(0.92 0.02 250);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--pencil);
+  --border: oklch(0.86 0.015 250);
+  --input: oklch(0.6 0.035 255);
+  --ring: oklch(0.5 0.12 256);
+  --radius: 0.375rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  ::selection {
+    background: var(--highlight);
+    color: var(--foreground);
+  }
+  textarea {
+    caret-color: var(--binding);
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Signature: the highlighter sweeps across the cited passage when its source opens. */
+.marker {
+  background-image: linear-gradient(transparent 12%, var(--highlight) 12%, var(--highlight) 88%, transparent 88%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: marker-sweep 520ms var(--ease-out-quint) 120ms both;
+  padding: 0 0.1em;
+}
+@keyframes marker-sweep {
+  from {
+    background-size: 0% 100%;
+  }
+}
+
+.caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.5ch;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: currentColor;
+  animation: blink 1s steps(2, start) infinite;
+}
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker {
+    animation: none;
+  }
+  .caret::after {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

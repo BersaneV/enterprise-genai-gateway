@@ -5,8 +5,11 @@ from __future__ import annotations
 import json
 from collections.abc import Collection, Sequence
 
+import pg8000.native
+
+from genai_platform.domain.answers import content_words
 from genai_platform.domain.documents import Chunk, SearchHit
-from genai_platform.infrastructure.local.postgres import connect
+from genai_platform.infrastructure.local.postgres import PerThreadConnection
 
 
 def _literal(vector: Sequence[float]) -> str:
@@ -15,7 +18,11 @@ def _literal(vector: Sequence[float]) -> str:
 
 class PgVectorIndex:
     def __init__(self, database_url: str) -> None:
-        self._db = connect(database_url)
+        self._conn = PerThreadConnection(database_url)
+
+    @property
+    def _db(self) -> pg8000.native.Connection:
+        return self._conn.db
 
     def upsert(self, collection: str, chunks: Sequence[Chunk]) -> None:
         for c in chunks:
@@ -87,6 +94,24 @@ class PgVectorIndex:
             " FROM chunks WHERE collection = :col"
             " ORDER BY embedding <=> CAST(:vec AS vector) LIMIT :k",
             vec=_literal(vector),
+            col=collection,
+            k=k,
+        )
+        return [SearchHit(d, t, p, float(s), dict(m)) for d, t, p, s, m in rows]
+
+    def keyword_search(self, collection: str, query: str, k: int) -> list[SearchHit]:
+        """Full-text search on the generated tsvector (GIN index), ranked by ts_rank_cd.
+
+        Terms are OR-ed: a natural-language question rarely contains every word of the passage.
+        """
+        terms = sorted(set(content_words(query)))  # [a-z0-9]+ only: safe inside to_tsquery
+        if not terms:
+            return []
+        rows = self._db.run(
+            "SELECT doc_id, text, parent_text, ts_rank_cd(tsv, q), metadata"
+            " FROM chunks, to_tsquery('english', :q) q"
+            " WHERE collection = :col AND tsv @@ q ORDER BY 4 DESC, doc_id, ordinal LIMIT :k",
+            q=" | ".join(terms),
             col=collection,
             k=k,
         )

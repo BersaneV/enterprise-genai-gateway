@@ -1,0 +1,16 @@
+{
+    "detail": [
+        {
+            "type": "greater_than_equal",
+            "loc": [
+                "body",
+                "max_tokens"
+            ],
+            "msg": "Input should be greater than or equal to 16",
+            "input": 0,
+            "ctx": {
+                "ge": 16
+            }
+        }
+    ]
+}

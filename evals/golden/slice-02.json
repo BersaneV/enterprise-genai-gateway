@@ -1,0 +1,22 @@
+[
+  {"query": "How many consecutive invalid logon attempts are allowed before the account is locked?", "uri": "wiki/AC-7.md", "expected": "consecutive invalid logon attempts"},
+  {"query": "Who do we notify within one hour of a SEV-1 customer data breach?", "uri": "files/policies/incident-response-runbook.md", "expected": "notify the privacy office within one hour"},
+  {"query": "Can I paste customer data into a public chatbot or generative AI assistant?", "uri": "files/policies/acceptable-use-policy.html", "expected": "never by pasting customer data into public chatbots"},
+  {"query": "How long do we keep job applicant resumes?", "uri": "files/policies/data-retention-schedule.csv", "expected": "18 months after the position closes"},
+  {"query": "What is the retention period for backup snapshots in the backup vault?", "uri": "files/policies/data-retention-schedule.csv", "expected": "35 days"},
+  {"query": "Deadline to notify regulators after confirming a breach of personal data", "uri": "files/policies/incident-response-runbook.md", "expected": "within 72 hours"},
+  {"query": "Retain audit records to support after-the-fact investigations of incidents", "uri": "wiki/AU-11.md", "expected": "Retain audit records"},
+  {"query": "Protect the confidentiality and integrity of transmitted information", "uri": "wiki/SC-8.md", "expected": "of transmitted information"},
+  {"query": "Conduct backups of user-level and system-level information", "uri": "wiki/CP-9.md", "expected": "Conduct backups of user-level information"},
+  {"query": "Usage restrictions and configuration requirements for each type of remote access", "uri": "wiki/AC-17.md", "expected": "usage restrictions, configuration/connection requirements"},
+  {"query": "Employ the principle of least privilege for users and processes", "uri": "wiki/AC-6.md", "expected": "principle of least privilege"},
+  {"query": "Monitor and scan for vulnerabilities in the system and hosted applications", "uri": "wiki/RA-5.md", "expected": "scan for vulnerabilities"},
+  {"query": "Install security-relevant software and firmware updates for flaw remediation", "uri": "wiki/SI-2.md", "expected": "Install security-relevant software and firmware updates"},
+  {"query": "Is mining cryptocurrency allowed on company hardware or cloud accounts?", "uri": "files/policies/acceptable-use-policy.html", "expected": "Mining cryptocurrency on company hardware"},
+  {"query": "Which control covers identifier management in the identification and authentication family?", "uri": "files/nist-sp800-53r5-ac-ia-controls.csv", "expected": "Identifier Management"},
+  {"query": "How long should restored systems be monitored after recovering from an incident?", "uri": "files/policies/incident-response-runbook.md", "expected": "monitor the restored systems for fourteen days"},
+  {"query": "When must the blameless postmortem be held after an incident?", "uri": "files/policies/incident-response-runbook.md", "expected": "blameless postmortem within five business days"},
+  {"query": "Who must approve customer notification letters?", "uri": "files/policies/incident-response-runbook.md", "expected": "approval from the privacy officer and legal counsel"},
+  {"query": "How long are security audit logs retained?", "uri": "files/policies/data-retention-schedule.csv", "expected": "1 year online and 6 years in cold storage"},
+  {"query": "Am I allowed to store customer records on a USB drive?", "uri": "files/policies/acceptable-use-policy.html", "expected": "Storing customer records on removable USB drives"}
+]

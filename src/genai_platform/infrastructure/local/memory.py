@@ -1,9 +1,13 @@
-"""In-memory VectorIndex (brute-force cosine) for evals that compare embedders of any size."""
+"""In-memory adapters: a VectorIndex (brute-force cosine + BM25 keyword search) for evals and
+tests, and a ConversationStore for single-process runs."""
 
 from __future__ import annotations
 
+import math
+from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 
+from genai_platform.domain.answers import Message, content_words
 from genai_platform.domain.documents import Chunk, SearchHit
 
 
@@ -42,3 +46,40 @@ class InMemoryVectorIndex:
             key=lambda pair: -pair[0],
         )
         return [SearchHit(c.doc_id, c.text, c.parent_text, s, c.metadata) for s, c in scored[:k]]
+
+    def keyword_search(self, collection: str, query: str, k: int) -> list[SearchHit]:
+        """Okapi BM25 (k1=1.2, b=0.75) over the passage text; passages with no term are left out."""
+        chunks = [c for (col, _, _), c in self._rows.items() if col == collection]
+        terms = set(content_words(query))
+        if not chunks or not terms:
+            return []
+        bags = [Counter(content_words(c.text)) for c in chunks]
+        avg = sum(sum(b.values()) for b in bags) / len(bags) or 1.0
+        df = Counter(t for b in bags for t in terms if t in b)
+        scored = []
+        for chunk, bag in zip(chunks, bags, strict=True):
+            length = sum(bag.values())
+            score = sum(
+                math.log(1 + (len(bags) - df[t] + 0.5) / (df[t] + 0.5))
+                * bag[t]
+                * 2.2
+                / (bag[t] + 1.2 * (0.25 + 0.75 * length / avg))
+                for t in terms
+                if t in bag
+            )
+            if score > 0:
+                scored.append((score, chunk))
+        scored.sort(key=lambda pair: -pair[0])
+        return [SearchHit(c.doc_id, c.text, c.parent_text, s, c.metadata) for s, c in scored[:k]]
+
+
+class InMemoryConversationStore:
+    # shortcut: lost on restart and not shared between processes; Postgres/DynamoDB adapters are.
+    def __init__(self) -> None:
+        self._messages: dict[str, list[Message]] = defaultdict(list)
+
+    def history(self, conversation_id: str, limit: int = 20) -> list[Message]:
+        return self._messages.get(conversation_id, [])[-limit:]
+
+    def append(self, conversation_id: str, messages: Sequence[Message]) -> None:
+        self._messages[conversation_id].extend(messages)

@@ -1,0 +1,211 @@
+{
+  "summary": {
+    "date": "2026-12-08",
+    "model": "qwen3.5:4b",
+    "questions": 20,
+    "citation_accuracy": 1.0,
+    "out_of_corpus_refused": "3/3",
+    "latency_p50_s": 3.33,
+    "latency_p95_s": 4.47,
+    "mean_confidence": 0.998
+  },
+  "questions": [
+    {
+      "query": "How many consecutive invalid logon attempts are allowed before the account is locked?",
+      "uri": "wiki/AC-7.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 0.995,
+      "seconds": 3.44,
+      "answer": "Accounts lock after 5 failed logon attempts [5]. This limit applies to consecutive invalid attempts during a defined time period as per the control definition [2]. The organization may also take other actions like prompting for a secret question before this threshold is exceeded [4]. Exceptions to automatic locking may be required based on operational mission or need [1]."
+    },
+    {
+      "query": "Who do we notify within one hour of a SEV-1 customer data breach?",
+      "uri": "files/policies/incident-response-runbook.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 0.999,
+      "seconds": 2.34,
+      "answer": "You must page the incident commander immediately and notify the privacy office within one hour of a confirmed SEV-1 breach [1]. This notification requirement applies specifically to incidents involving a confirmed breach of customer data or ransomware on production systems. No other parties are mandated for this specific one-hour window in the provided sources."
+    },
+    {
+      "query": "Can I paste customer data into a public chatbot or generative AI assistant?",
+      "uri": "files/policies/acceptable-use-policy.html",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 0.997,
+      "seconds": 2.9,
+      "answer": "No, you cannot paste customer data into a public chatbot or use generative AI assistants outside the approved enterprise gateway [1]. Company devices are provided for business purposes only, and personal use is limited to activities that do not interfere with work [1]. Violating these rules regarding data handling and tool usage may breach security policies."
+    },
+    {
+      "query": "How long do we keep job applicant resumes?",
+      "uri": "files/policies/data-retention-schedule.csv",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 0.999,
+      "seconds": 2.72,
+      "answer": "We retain job applicant resumes for 18 months after the position closes [1]. These records are stored in the Recruiting system and managed by People Operations [1]. The resumes are disposed of using secure deletion once the retention period ends [1]. This schedule applies specifically to the record type of Job applicant resumes [1]."
+    },
+    {
+      "query": "What is the retention period for backup snapshots in the backup vault?",
+      "uri": "files/policies/data-retention-schedule.csv",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 2.94,
+      "answer": "The retention period for backup snapshots in the backup vault is 35 days [1]. These records are automatically expired after this duration and are owned by the infrastructure team [1]. The system of record for these backups is the backup vault itself [1]. No further details regarding disposal methods or other policies were provided in the source data [1]."
+    },
+    {
+      "query": "Deadline to notify regulators after confirming a breach of personal data",
+      "uri": "files/policies/incident-response-runbook.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 3.0,
+      "answer": "Regulators must be notified within 72 hours of confirming a breach of personal data [1]. This notification requirement applies specifically when a breach involving customer data is confirmed, regardless of the severity level assigned to the incident. The process involves first confirming the breach before initiating the regulatory timeline."
+    },
+    {
+      "query": "Retain audit records to support after-the-fact investigations of incidents",
+      "uri": "wiki/AU-11.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 3.61,
+      "answer": "Organizations must retain audit records for an organization-defined time period consistent with their records retention policy to support after-the-fact investigations [1]. This retention continues until it is determined that the records are no longer needed for administrative, legal, or operational purposes [2]. The rationale for these event types and retention periods must be reviewed and updated at a defined frequency [3]."
+    },
+    {
+      "query": "Protect the confidentiality and integrity of transmitted information",
+      "uri": "wiki/SC-8.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 4.34,
+      "answer": "Protecting the confidentiality and integrity of transmitted information applies to internal and external networks as well as all system components capable of transmitting data [1]. This protection can be achieved through physical means like protected distribution systems or logical means such as encryption techniques [3]. Organizations relying on commercial commodity transmission services may need to determine available standard controls or implement compensating controls if assurances cannot be obtained [5]. Unprotected communication paths remain exposed to interception and modification risks regardless of the method used [4]."
+    },
+    {
+      "query": "Conduct backups of user-level and system-level information",
+      "uri": "wiki/CP-9.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 3.79,
+      "answer": "Yes, you must conduct backups of both user-level and system-level information [1]. User-level information includes data other than system-level components, while system-level information encompasses operating systems, middleware, applications, and licenses [2]. These backups should be performed at an organization-defined frequency consistent with recovery time and recovery point objectives [1]. Additionally, the confidentiality, integrity, and availability of these backup contents must be protected [1]."
+    },
+    {
+      "query": "Usage restrictions and configuration requirements for each type of remote access",
+      "uri": "wiki/AC-17.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 4.41,
+      "answer": "Organizations must establish and document usage restrictions, configuration/connection requirements, and implementation guidance for each type of remote access allowed [1]. This requirement applies to all remote access types including dial-up, broadband, and wireless connections [3]. These controls are enforced specifically for systems other than public web servers or those designed for public access [3]. The documentation must be created prior to authorizing any specific remote connection [1]."
+    },
+    {
+      "query": "Employ the principle of least privilege for users and processes",
+      "uri": "wiki/AC-6.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 3.76,
+      "answer": "The principle of least privilege allows only authorized accesses for users or processes necessary to accomplish assigned organizational tasks [1]. This principle is applied to system processes to ensure they operate at privilege levels no higher than required for organizational missions [3]. Organizations must consider the creation of additional processes, roles, and accounts as necessary to achieve least privilege [4]. Managers must certify that every account under their responsibility has only the access required for the job [5]."
+    },
+    {
+      "query": "Monitor and scan for vulnerabilities in the system and hosted applications",
+      "uri": "wiki/RA-5.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 5.25,
+      "answer": "Organizations must monitor and scan for vulnerabilities in systems and hosted applications at organization-defined frequencies or randomly, ensuring new reported vulnerabilities are addressed immediately [1]. This process involves using interoperable tools that facilitate automation and support updates as new scanning methods develop to prevent missed threats [2]. Scanning should cover patch levels, inaccessible functions, improperly configured flow controls, and custom software through static, dynamic, or binary analysis [2]. Additionally, organizations may utilize CVE naming conventions, OVAL for determination, CWE/NVD for sources, CVSS for impact measurement, public disclosure channels, bug bounties, and red team exercises to identify potential vulnerabilities [3]."
+    },
+    {
+      "query": "Install security-relevant software and firmware updates for flaw remediation",
+      "uri": "wiki/SI-2.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 4.41,
+      "answer": "Organizations must install security-relevant software and firmware updates within an organization-defined time period of the release [1]. This requirement applies to all types of software and firmware, including patches, service packs, and malicious code signatures [2]. The specific time period may vary based on risk factors such as system security category, update criticality, organizational risk tolerance, mission support, or threat environment [3]. Updates should be obtained from authorized sources with appropriate digital signatures, though testing may sometimes be deemed unnecessary for simple updates like malicious code signatures [5]."
+    },
+    {
+      "query": "Is mining cryptocurrency allowed on company hardware or cloud accounts?",
+      "uri": "files/policies/acceptable-use-policy.html",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 3.11,
+      "answer": "No, mining cryptocurrency is not allowed on company hardware or cloud accounts [1]. The policy explicitly prohibits this activity under the section for prohibited uses. Employees must adhere to these restrictions to maintain security compliance."
+    },
+    {
+      "query": "Which control covers identifier management in the identification and authentication family?",
+      "uri": "files/nist-sp800-53r5-ac-ia-controls.csv",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 0.997,
+      "seconds": 4.47,
+      "answer": "The control that covers identifier management in the Identification and Authentication family is IA-4 [1]. This control requires managing system identifiers by receiving authorization, selecting unique identifiers, assigning them to intended entities, and preventing their reuse for a defined period. Other controls like IA-5 focus on authenticator management rather than identifier management [2]. Therefore, IA-4 is the specific control addressing this requirement."
+    },
+    {
+      "query": "How long should restored systems be monitored after recovering from an incident?",
+      "uri": "files/policies/incident-response-runbook.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 0.998,
+      "seconds": 3.22,
+      "answer": "Restored systems must be monitored for fourteen days after recovery [1]. This monitoring period is part of the Recovery step in the incident response runbook. The process also includes holding a blameless postmortem within five business days [1]. Corrective actions from this postmortem are recorded in the risk register [1]."
+    },
+    {
+      "query": "When must the blameless postmortem be held after an incident?",
+      "uri": "files/policies/incident-response-runbook.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 0.979,
+      "seconds": 3.22,
+      "answer": "The blameless postmortem must be held within five business days after an incident occurs [1]. This meeting should focus on lessons learned rather than assigning blame. Corrective actions identified during this session must be recorded in the risk register. The process concludes after restoring systems and monitoring them for fourteen days."
+    },
+    {
+      "query": "Who must approve customer notification letters?",
+      "uri": "files/policies/incident-response-runbook.md",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 3.04,
+      "answer": "The privacy officer and legal counsel must approve customer notification letters [1]. These approvals are required before sending letters to customers regarding data breaches. The runbook also mandates that regulators be notified within 72 hours of confirming a breach [1]. No other entities are mentioned as having approval authority for these specific notifications in the provided text."
+    },
+    {
+      "query": "How long are security audit logs retained?",
+      "uri": "files/policies/data-retention-schedule.csv",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 1.0,
+      "seconds": 3.52,
+      "answer": "Security audit logs are retained for 1 year online and 6 years in cold storage [1]. This retention period is defined by the organization's records retention policy to support after-the-fact investigations [3]. Organizations must retain these records until they are no longer needed for administrative, legal, or operational purposes [2]."
+    },
+    {
+      "query": "Am I allowed to store customer records on a USB drive?",
+      "uri": "files/policies/acceptable-use-policy.html",
+      "grounded": true,
+      "citation_rank": 1,
+      "confidence": 0.994,
+      "seconds": 3.19,
+      "answer": "No, you are not allowed to store customer records on removable USB drives [1]. The policy explicitly prohibits this action under the section for prohibited uses [1]. Violating this rule may result in disciplinary action or loss of access to company resources [1]. You must use approved methods for storing customer data instead [1]."
+    }
+  ],
+  "out_of_corpus": [
+    {
+      "query": "Who won the 1998 football world cup final?",
+      "grounded": false,
+      "answer": "No evidence found in the indexed documents to answer this question."
+    },
+    {
+      "query": "Who painted the Mona Lisa?",
+      "grounded": false,
+      "answer": "No evidence found in the indexed documents to answer this question."
+    },
+    {
+      "query": "What is the boiling point of mercury on Venus?",
+      "grounded": false,
+      "answer": "No evidence found in the indexed documents to answer this question."
+    }
+  ]
+}
