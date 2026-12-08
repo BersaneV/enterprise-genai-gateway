@@ -1,0 +1,5 @@
+# model digest (sha256), written by doctor.py --update-lock
+qwen3.5:4b 7f3251fa6878a78a606bcb3c074283306e5ad2ea411a7774a9dd98a4bc7f2d13
+gpt-oss:20b f38aa0c53da5f8c49d08c43a99df24ff53167fe68e24664a7777288e7656fdfe
+qwen3-embedding:0.6b ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d
+qwen3-vl:4b a1b29c246319cdcb1f3842f36d29f198f737c0cf516ba1bcba34b1b974e87980

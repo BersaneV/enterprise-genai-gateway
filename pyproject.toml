@@ -42,6 +42,10 @@ members = ["infra"]
 line-length = 100
 target-version = "py312"
 
+[tool.ruff.format]
+# Slice 1 oracle files are frozen byte for byte at their own commit (see CONTRIBUTING: oracle first).
+exclude = ["tests/oracle/**", "tests/contract/**", "tests/doubles.py", "tests/conftest.py"]
+
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "N", "PT", "PL"]
 
@@ -50,14 +54,25 @@ known-first-party = ["genai_platform", "coverage_check", "stacks"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["S101", "S603", "PLR2004"]
+"tests/{oracle,contract}/**" = ["E501", "PT018", "S106", "PLC0415", "RUF007", "RUF100"]
+"tests/conftest.py" = ["PLC0415", "PT022"]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
 files = ["src", "tools", "tests", "infra"]
-mypy_path = "tools:infra:tests"
+mypy_path = "src:tools:infra:tests"
 explicit_package_bases = true
 exclude = ["cdk\\.out"]
+
+[[tool.mypy.overrides]]
+module = ["boto3", "boto3.*", "botocore.*", "pg8000", "pg8000.*", "moto", "moto.*", "docling.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The frozen slice 1 oracle types spans with a settable Protocol; TextSpan is a frozen dataclass.
+module = ["oracle.test_chunking_properties"]
+disable_error_code = ["arg-type", "return-value"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "infra/tests"]
