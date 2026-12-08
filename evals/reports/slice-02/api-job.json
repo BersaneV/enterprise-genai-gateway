@@ -1,0 +1,42 @@
+{
+    "id": "83677eeea7774330903c392c8fcbd7b1",
+    "status": "succeeded",
+    "result": {
+        "answer": "We retain job applicant resumes for 18 months after the position closes [1]. These records are stored in the Recruiting system and managed by People Operations [1]. The resumes are disposed of using secure deletion once the retention period ends [1]. This schedule applies specifically to the record type of Job applicant resumes [1].",
+        "grounded": true,
+        "clarification": false,
+        "confidence": 0.999,
+        "confidence_label": "high",
+        "citations": [
+            {
+                "number": 1,
+                "doc_id": "files/policies/data-retention-schedule.csv",
+                "text": "record_type: Job applicant resumes; system_of_record: Recruiting system; retention_period: 18 months after the position closes; disposal_method: Secure deletion; owner: People Operations",
+                "parent_text": "record_type: Job applicant resumes; system_of_record: Recruiting system; retention_period: 18 months after the position closes; disposal_method: Secure deletion; owner: People Operations",
+                "score": 0.999,
+                "cited": true,
+                "metadata": {
+                    "author": "Legal",
+                    "domain": "records-management",
+                    "version": "3.0",
+                    "entities": "",
+                    "media_type": "text/csv",
+                    "content_hash": "9b910f2c35b0e248d39f82a870666bb9c06428a2049f7e0e1dc3dad088eec3d7"
+                }
+            }
+        ],
+        "plan": {
+            "original": "How long do we keep job applicant resumes?",
+            "rewritten": "What is the retention period for job applicant resumes?",
+            "expansions": [
+                "How long are candidate resumes stored?",
+                "Resume retention duration for applicants"
+            ],
+            "sub_questions": []
+        },
+        "prompt": "rag-answer@1.0.0",
+        "conversation_id": "2fb256e8f3ba40e8b185fae10fa0957e",
+        "model": "qwen3.5:4b"
+    },
+    "error": null
+}

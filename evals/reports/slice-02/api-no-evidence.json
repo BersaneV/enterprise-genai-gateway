@@ -7,14 +7,13 @@
     "citations": [],
     "plan": {
         "original": "Who painted the Mona Lisa?",
-        "rewritten": "Mona Lisa artist",
+        "rewritten": "Who painted the Mona Lisa?",
         "expansions": [
-            "Leonardo da Vinci painting attribution",
-            "Who created the Mona Lisa?"
+            "Who created the Mona Lisa painting?"
         ],
         "sub_questions": []
     },
     "prompt": "",
-    "conversation_id": "428c821910bf4355b391888dfb520fba",
+    "conversation_id": "c42025ccb77d4cb9bddeaaa8c79415ba",
     "model": "qwen3.5:4b"
 }
