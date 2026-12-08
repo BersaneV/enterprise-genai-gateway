@@ -42,12 +42,12 @@
         "original": "Who do we notify within one hour of a SEV-1 customer data breach?",
         "rewritten": "Who must be notified within one hour of a SEV-1 customer data breach?",
         "expansions": [
-            "Which parties require notification for a critical customer data incident?",
-            "Who is responsible for alerting stakeholders following a high-severity data exposure?"
+            "Which parties require notification for a critical customer data incident within an hour?",
+            "Who is responsible for alerting stakeholders following a high-severity customer data compromise?"
         ],
         "sub_questions": []
     },
     "prompt": "rag-answer@1.0.0",
-    "conversation_id": "ab5a2ac21b724d479495c916ea44457c",
+    "conversation_id": "c172974b82394d3faf20a2f41cbeba55",
     "model": "qwen3.5:4b"
 }

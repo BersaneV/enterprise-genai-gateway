@@ -125,19 +125,13 @@ event: token
 data: {"text":"]."}
 
 event: token
-data: {"text":" Organizations"}
+data: {"text":" Records"}
 
 event: token
-data: {"text":" must"}
+data: {"text":" are"}
 
 event: token
-data: {"text":" retain"}
-
-event: token
-data: {"text":" these"}
-
-event: token
-data: {"text":" records"}
+data: {"text":" kept"}
 
 event: token
 data: {"text":" until"}
@@ -190,6 +184,57 @@ data: {"text":"2"}
 event: token
 data: {"text":"]."}
 
+event: token
+data: {"text":" The"}
+
+event: token
+data: {"text":" specific"}
+
+event: token
+data: {"text":" duration"}
+
+event: token
+data: {"text":" may"}
+
+event: token
+data: {"text":" be"}
+
+event: token
+data: {"text":" adjusted"}
+
+event: token
+data: {"text":" based"}
+
+event: token
+data: {"text":" on"}
+
+event: token
+data: {"text":" new"}
+
+event: token
+data: {"text":" information"}
+
+event: token
+data: {"text":" received"}
+
+event: token
+data: {"text":" regarding"}
+
+event: token
+data: {"text":" organizational"}
+
+event: token
+data: {"text":" needs"}
+
+event: token
+data: {"text":" ["}
+
+event: token
+data: {"text":"5"}
+
+event: token
+data: {"text":"]."}
+
 event: done
-data: {"answer":"Security audit logs are retained for 1 year online and 6 years in cold storage [1]. This retention period is defined by the organization's records retention policy to support after-the-fact investigations [3]. Organizations must retain these records until they are no longer needed for administrative, legal, or operational purposes [2].","grounded":true,"clarification":false,"confidence":1.0,"confidence_label":"high","citations":[{"number":1,"doc_id":"files/policies/data-retention-schedule.csv","text":"record_type: Security audit logs; system_of_record: Central log archive; retention_period: 1 year online and 6 years in cold storage; disposal_method: Automatic expiry; owner: Security Engineering","parent_text":"record_type: Security audit logs; system_of_record: Central log archive; retention_period: 1 year online and 6 years in cold storage; disposal_method: Automatic expiry; owner: Security Engineering","score":1.0,"cited":true,"metadata":{"author":"Legal","domain":"records-management","version":"3.0","entities":"","media_type":"text/csv","content_hash":"9b910f2c35b0e248d39f82a870666bb9c06428a2049f7e0e1dc3dad088eec3d7"}},{"number":2,"doc_id":"wiki/AU-11.md","text":"## Discussion\n\nOrganizations retain audit records until it is determined that the records are no longer needed for administrative, legal, audit, or other operational purposes. This includes the retention and availability of audit records relative to Freedom of Information Act (FOIA) requests, subpoenas, and law enforcement actions.","parent_text":"## Discussion\n\nOrganizations retain audit records until it is determined that the records are no longer needed for administrative, legal, audit, or other operational purposes. This includes the retention and availability of audit records relative to Freedom of Information Act (FOIA) requests, subpoenas, and law enforcement actions. Organizations develop standard categories of audit records relative to such types of actions and standard response processes for each type of action. The National Archives and Records Administration (NARA) General Records Schedules provide federal policy on records retention.","score":0.723,"cited":true,"metadata":{"links":"wiki/AU-2.md, wiki/AU-6.md, wiki/RA-5.md","author":"NIST","domain":"security-controls","version":"SP 800-53 Rev. 5","entities":"","media_type":"text/markdown","content_hash":"c4d7081e18d9b2676cb0000b69a11c9f76b077f46ef10faac42dc98fd4b36772"}},{"number":3,"doc_id":"wiki/AU-11.md","text":"# AU-11 Audit Record Retention\n\n## Control\n\nRetain audit records for [Assignment: organization-defined time period consistent with records retention policy] to provide support for after-the-fact investigations of incidents and to meet regulatory and organizational information retention requirements.","parent_text":"# AU-11 Audit Record Retention\n\n## Control\n\nRetain audit records for [Assignment: organization-defined time period consistent with records retention policy] to provide support for after-the-fact investigations of incidents and to meet regulatory and organizational information retention requirements.","score":0.329,"cited":true,"metadata":{"links":"wiki/AU-2.md, wiki/AU-6.md, wiki/RA-5.md","author":"NIST","domain":"security-controls","version":"SP 800-53 Rev. 5","entities":"CONTROL_ID:AU-11","media_type":"text/markdown","content_hash":"c4d7081e18d9b2676cb0000b69a11c9f76b077f46ef10faac42dc98fd4b36772"}},{"number":4,"doc_id":"files/policies/data-retention-schedule.csv","text":"record_type: Backup snapshots; system_of_record: Backup vault; retention_period: 35 days; disposal_method: Automatic expiry; owner: Infrastructure","parent_text":"record_type: Backup snapshots; system_of_record: Backup vault; retention_period: 35 days; disposal_method: Automatic expiry; owner: Infrastructure","score":0.146,"cited":true,"metadata":{"author":"Legal","domain":"records-management","version":"3.0","entities":"","media_type":"text/csv","content_hash":"9b910f2c35b0e248d39f82a870666bb9c06428a2049f7e0e1dc3dad088eec3d7"}},{"number":5,"doc_id":"wiki/AU-6.md","text":"Audit record review, analysis, and reporting covers information security- and privacy-related logging performed by organizations, including logging that results from the monitoring of account usage, remote access, wireless connectivity, mobile device connection, configuration settings, system component inventory, use of maintenance tools and non-local maintenance, physical access, temperature and","parent_text":"## Discussion\n\nAudit record review, analysis, and reporting covers information security- and privacy-related logging performed by organizations, including logging that results from the monitoring of account usage, remote access, wireless connectivity, mobile device connection, configuration settings, system component inventory, use of maintenance tools and non-local maintenance, physical access, temperature and humidity, equipment delivery and removal, communications at system interfaces, and use of mobile code or Voice over Internet Protocol (VoIP). Findings can be reported to organizational entities that include the incident response team, help desk, and security or privacy offices. If organizations are prohibited from reviewing and analyzing audit records or unable to conduct such activities, the review or analysis may be carried out by other organizations granted such authority. The frequency, scope, and/or depth of the audit record review, analysis, and reporting may be adjusted to meet organizational needs based on new information received.","score":0.114,"cited":true,"metadata":{"links":"wiki/AC-17.md, wiki/AC-2.md, wiki/AC-3.md, wiki/AC-6.md, wiki/AC-7.md, wiki/CM-6.md, wiki/IA-2.md, wiki/IA-5.md, wiki/RA-5.md, wiki/SI-4.md","author":"NIST","domain":"security-controls","version":"SP 800-53 Rev. 5","entities":"","media_type":"text/markdown","content_hash":"c7b9f1f39c436e5bafafbce239bbf6dba23e6fb3fa1f0da76001cd2f62e51721"}}],"plan":{"original":"How long are security audit logs retained?","rewritten":"What is the retention period for security audit logs?","expansions":["How long are security audit logs kept?","What duration applies to security audit log storage?"],"sub_questions":[]},"prompt":"rag-answer@1.0.0","conversation_id":"c0bba101388945b0b8f9e08cece01e1f","model":"qwen3.5:4b"}
+data: {"answer":"Security audit logs are retained for 1 year online and 6 years in cold storage [1]. This retention period is defined by the organization's records retention policy to support after-the-fact investigations [3]. Records are kept until they are no longer needed for administrative, legal, or operational purposes [2]. The specific duration may be adjusted based on new information received regarding organizational needs [5].","grounded":true,"clarification":false,"confidence":1.0,"confidence_label":"high","citations":[{"number":1,"doc_id":"files/policies/data-retention-schedule.csv","text":"record_type: Security audit logs; system_of_record: Central log archive; retention_period: 1 year online and 6 years in cold storage; disposal_method: Automatic expiry; owner: Security Engineering","parent_text":"record_type: Security audit logs; system_of_record: Central log archive; retention_period: 1 year online and 6 years in cold storage; disposal_method: Automatic expiry; owner: Security Engineering","score":1.0,"cited":true,"metadata":{"author":"Legal","domain":"records-management","version":"3.0","entities":"","media_type":"text/csv","content_hash":"9b910f2c35b0e248d39f82a870666bb9c06428a2049f7e0e1dc3dad088eec3d7"}},{"number":2,"doc_id":"wiki/AU-11.md","text":"## Discussion\n\nOrganizations retain audit records until it is determined that the records are no longer needed for administrative, legal, audit, or other operational purposes. This includes the retention and availability of audit records relative to Freedom of Information Act (FOIA) requests, subpoenas, and law enforcement actions.","parent_text":"## Discussion\n\nOrganizations retain audit records until it is determined that the records are no longer needed for administrative, legal, audit, or other operational purposes. This includes the retention and availability of audit records relative to Freedom of Information Act (FOIA) requests, subpoenas, and law enforcement actions. Organizations develop standard categories of audit records relative to such types of actions and standard response processes for each type of action. The National Archives and Records Administration (NARA) General Records Schedules provide federal policy on records retention.","score":0.723,"cited":true,"metadata":{"links":"wiki/AU-2.md, wiki/AU-6.md, wiki/RA-5.md","author":"NIST","domain":"security-controls","version":"SP 800-53 Rev. 5","entities":"","media_type":"text/markdown","content_hash":"c4d7081e18d9b2676cb0000b69a11c9f76b077f46ef10faac42dc98fd4b36772"}},{"number":3,"doc_id":"wiki/AU-11.md","text":"# AU-11 Audit Record Retention\n\n## Control\n\nRetain audit records for [Assignment: organization-defined time period consistent with records retention policy] to provide support for after-the-fact investigations of incidents and to meet regulatory and organizational information retention requirements.","parent_text":"# AU-11 Audit Record Retention\n\n## Control\n\nRetain audit records for [Assignment: organization-defined time period consistent with records retention policy] to provide support for after-the-fact investigations of incidents and to meet regulatory and organizational information retention requirements.","score":0.329,"cited":true,"metadata":{"links":"wiki/AU-2.md, wiki/AU-6.md, wiki/RA-5.md","author":"NIST","domain":"security-controls","version":"SP 800-53 Rev. 5","entities":"CONTROL_ID:AU-11","media_type":"text/markdown","content_hash":"c4d7081e18d9b2676cb0000b69a11c9f76b077f46ef10faac42dc98fd4b36772"}},{"number":4,"doc_id":"files/policies/data-retention-schedule.csv","text":"record_type: Backup snapshots; system_of_record: Backup vault; retention_period: 35 days; disposal_method: Automatic expiry; owner: Infrastructure","parent_text":"record_type: Backup snapshots; system_of_record: Backup vault; retention_period: 35 days; disposal_method: Automatic expiry; owner: Infrastructure","score":0.146,"cited":true,"metadata":{"author":"Legal","domain":"records-management","version":"3.0","entities":"","media_type":"text/csv","content_hash":"9b910f2c35b0e248d39f82a870666bb9c06428a2049f7e0e1dc3dad088eec3d7"}},{"number":5,"doc_id":"wiki/AU-6.md","text":"Audit record review, analysis, and reporting covers information security- and privacy-related logging performed by organizations, including logging that results from the monitoring of account usage, remote access, wireless connectivity, mobile device connection, configuration settings, system component inventory, use of maintenance tools and non-local maintenance, physical access, temperature and","parent_text":"## Discussion\n\nAudit record review, analysis, and reporting covers information security- and privacy-related logging performed by organizations, including logging that results from the monitoring of account usage, remote access, wireless connectivity, mobile device connection, configuration settings, system component inventory, use of maintenance tools and non-local maintenance, physical access, temperature and humidity, equipment delivery and removal, communications at system interfaces, and use of mobile code or Voice over Internet Protocol (VoIP). Findings can be reported to organizational entities that include the incident response team, help desk, and security or privacy offices. If organizations are prohibited from reviewing and analyzing audit records or unable to conduct such activities, the review or analysis may be carried out by other organizations granted such authority. The frequency, scope, and/or depth of the audit record review, analysis, and reporting may be adjusted to meet organizational needs based on new information received.","score":0.114,"cited":true,"metadata":{"links":"wiki/AC-17.md, wiki/AC-2.md, wiki/AC-3.md, wiki/AC-6.md, wiki/AC-7.md, wiki/CM-6.md, wiki/IA-2.md, wiki/IA-5.md, wiki/RA-5.md, wiki/SI-4.md","author":"NIST","domain":"security-controls","version":"SP 800-53 Rev. 5","entities":"","media_type":"text/markdown","content_hash":"c7b9f1f39c436e5bafafbce239bbf6dba23e6fb3fa1f0da76001cd2f62e51721"}}],"plan":{"original":"How long are security audit logs retained?","rewritten":"What is the retention period for security audit logs?","expansions":["How long are security audit logs kept?","What duration applies to security audit log storage?"],"sub_questions":[]},"prompt":"rag-answer@1.0.0","conversation_id":"da25d37333a84b7299b9c22cacce02da","model":"qwen3.5:4b"}
 

@@ -9,11 +9,12 @@
         "original": "Who painted the Mona Lisa?",
         "rewritten": "Who painted the Mona Lisa?",
         "expansions": [
-            "Who created the Mona Lisa painting?"
+            "Who created the Mona Lisa?",
+            "Who is the artist of the Mona Lisa?"
         ],
         "sub_questions": []
     },
     "prompt": "",
-    "conversation_id": "c42025ccb77d4cb9bddeaaa8c79415ba",
+    "conversation_id": "259caf51fc9844ed986246d50133068f",
     "model": "qwen3.5:4b"
 }

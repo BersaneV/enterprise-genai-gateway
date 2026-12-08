@@ -1,5 +1,5 @@
 {
-    "id": "83677eeea7774330903c392c8fcbd7b1",
+    "id": "214cc40a837b4f368b2c7278076bbd41",
     "status": "succeeded",
     "result": {
         "answer": "We retain job applicant resumes for 18 months after the position closes [1]. These records are stored in the Recruiting system and managed by People Operations [1]. The resumes are disposed of using secure deletion once the retention period ends [1]. This schedule applies specifically to the record type of Job applicant resumes [1].",
@@ -35,7 +35,7 @@
             "sub_questions": []
         },
         "prompt": "rag-answer@1.0.0",
-        "conversation_id": "2fb256e8f3ba40e8b185fae10fa0957e",
+        "conversation_id": "4dccd9f2982641abafa5f392619706c0",
         "model": "qwen3.5:4b"
     },
     "error": null

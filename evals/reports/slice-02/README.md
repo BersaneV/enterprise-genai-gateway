@@ -8,7 +8,7 @@ rerank, collection `corpus-hierarchical` from `make demo-ingest`), on 2026-12-08
 |---|---|---|
 | `slice-02-answers.md` / `.json` | Proof of concept: 20 golden questions, expected passage cited in 20/20 (all at rank 1), 3/3 out-of-corpus questions refused, p50 3.3 s, p95 4.5 s | `make eval-answers` |
 | `api-answer.json` | Synchronous answer (`POST /v1/answers`): answer, citations, confidence, plan, prompt version | curl |
-| `api-stream.sse` | Server-sent events (`POST /v1/answers/stream`): `plan`, `sources`, 62 `token`, `done` | curl -N |
+| `api-stream.sse` | Server-sent events (`POST /v1/answers/stream`): `plan`, `sources`, 77 `token`, `done` | curl -N |
 | `api-job.json` | Asynchronous job (`POST /v1/answer-jobs` then `GET /v1/answer-jobs/{id}`): succeeded | curl |
 | `api-no-evidence.json` | Question outside the corpus: `grounded: false`, no citations | curl |
 | `api-422.json` | Request validation: `max_tokens: 0` rejected | curl |
