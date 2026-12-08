@@ -204,3 +204,11 @@ def test_text_to_sql_prompt_is_governed() -> None:
     template = YamlPromptRegistry(ROOT / "prompts").get("text-to-sql")
     assert "CODEOWNERS" in template.approved_by
     assert set(template.variables) == {"question", "tables"}
+
+
+@pytest.mark.parametrize("chunks", [["NO_EVIDENCE. Extra words."], ["One. NO_EVIDENCE. Two."]])
+def test_release_stops_at_the_marker_even_when_a_sentence_follows(chunks: list[str]) -> None:
+    release = _Release(None, [], "q")
+    out = [s for c in chunks for s in release.feed(c)] + release.finish()
+    assert all("NO_EVIDENCE" not in s for s in out)
+    assert release.marker

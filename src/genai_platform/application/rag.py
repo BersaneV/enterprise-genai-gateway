@@ -119,7 +119,7 @@ class _Release:
                 self.pending[boundary.end() :],
             )
             out += self._release(segment)
-        if NO_EVIDENCE_MARKER in self.pending:
+        if NO_EVIDENCE_MARKER in self.pending:  # stop reading the model early (_release decides)
             self.marker = True
         return out
 
