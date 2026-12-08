@@ -1,11 +1,12 @@
-"""Ports of the ingestion use cases; adapters live in infrastructure/local and /aws."""
+"""Ports of the ingestion and answering use cases; adapters live in infrastructure/local, /aws."""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
+from genai_platform.domain.answers import Message, PromptTemplate
 from genai_platform.domain.documents import Chunk, Entity, SearchHit, SourceDocument
 
 
@@ -81,3 +82,63 @@ class JobQueue(Protocol):
     def fail(self, job: Job) -> None:
         """Release the job so it can be retried."""
         ...
+
+
+@runtime_checkable
+class KeywordSearchable(Protocol):
+    """Optional VectorIndex capability: full-text search, the keyword half of hybrid search."""
+
+    def keyword_search(self, collection: str, query: str, k: int) -> list[SearchHit]: ...
+
+
+class LLMError(RuntimeError):
+    """The model call failed (bad request, throttling, server error)."""
+
+
+class LLMTimeoutError(LLMError):
+    """The model did not answer in time; safe to retry."""
+
+
+@dataclass(frozen=True)
+class Completion:
+    text: str
+    input_tokens: int
+    output_tokens: int
+    stop_reason: str
+
+
+class LLMProvider(Protocol):
+    """Chat model. Messages alternate user/assistant; the system prompt is separate.
+
+    Raise LLMTimeoutError on timeouts and LLMError on any other failure.
+    """
+
+    model: str
+
+    def complete(
+        self, messages: Sequence[Message], *, system: str, max_tokens: int, temperature: float = 0.0
+    ) -> Completion: ...
+
+    def stream(
+        self, messages: Sequence[Message], *, system: str, max_tokens: int, temperature: float = 0.0
+    ) -> Iterator[str]: ...
+
+
+class Reranker(Protocol):
+    def rerank(self, query: str, passages: Sequence[str], top_k: int) -> list[tuple[int, float]]:
+        """(index into passages, relevance in [0, 1]), best first, at most top_k."""
+        ...
+
+
+class PromptRegistry(Protocol):
+    def get(self, name: str, version: str | None = None) -> PromptTemplate:
+        """The latest approved version, or the pinned one; KeyError when there is none."""
+        ...
+
+
+class ConversationStore(Protocol):
+    def history(self, conversation_id: str, limit: int = 20) -> list[Message]:
+        """The last `limit` messages, oldest first."""
+        ...
+
+    def append(self, conversation_id: str, messages: Sequence[Message]) -> None: ...

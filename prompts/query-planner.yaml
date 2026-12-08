@@ -1,0 +1,25 @@
+# Governed prompt: changes go through a pull request reviewed by the owners in .github/CODEOWNERS.
+name: query-planner
+owner: "@BersaneV"
+versions:
+  - version: 1.0.0
+    status: approved
+    approved_by: "@BersaneV"
+    approved_on: "2026-12-08"
+    changelog: First governed version (slice 2).
+    variables: [history, question]
+    system: |
+      You turn a user's question into search queries for a document index about security
+      policies and NIST SP 800-53 controls. Reply with one JSON object and nothing else.
+    template: |
+      Conversation so far:
+      {history}
+
+      Question: {question}
+
+      Return JSON with these keys:
+      - "rewritten": the question rewritten as one standalone search query (resolve pronouns
+        using the conversation),
+      - "expansions": up to 2 alternative phrasings with synonyms or control names,
+      - "sub_questions": up to 3 simpler questions if the question asks several things, else [].
+      Example: {{"rewritten": "account lockout after failed logons", "expansions": ["AC-7 unsuccessful logon attempts"], "sub_questions": []}}

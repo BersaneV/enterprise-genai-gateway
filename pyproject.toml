@@ -32,6 +32,7 @@ dev = [
   "pytest>=8.3",
   "pytest-cov>=6.0",
   "ruff>=0.8",
+  "types-pyyaml>=6.0.12,<7",
 ]
 
 [build-system]
@@ -72,7 +73,9 @@ explicit_package_bases = true
 exclude = ["cdk\\.out"]
 
 [[tool.mypy.overrides]]
-module = ["boto3", "boto3.*", "botocore.*", "pg8000", "pg8000.*", "moto", "moto.*", "docling.*"]
+module = [
+  "boto3", "boto3.*", "botocore.*", "pg8000", "pg8000.*", "moto", "moto.*", "docling.*", "fastembed.*",
+]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

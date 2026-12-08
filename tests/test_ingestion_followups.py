@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import boto3
@@ -53,8 +54,8 @@ def test_aws_composition_parses_text_locally_and_pdf_with_textract(
             stubs.append(stub)
         return made
 
-    monkeypatch.setattr(composition.boto3, "client", client)
-    parser = composition.build("aws", composition.Path("data/corpus")).parser
+    monkeypatch.setattr(boto3, "client", client)
+    parser = composition.build("aws", Path("data/corpus")).parser
 
     assert parser.parse(SourceDocument("s3/a.md", b"# Title\n\nBody text.", META)).startswith(
         "# Title"
