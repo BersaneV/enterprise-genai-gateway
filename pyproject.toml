@@ -6,11 +6,22 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+  "alembic>=1.20,<2",
+  "boto3>=1.44,<2",
+  "pg8000>=1.31,<2",
+  "sqlalchemy>=2.1,<2.2",
+]
+
+[project.optional-dependencies]
+# Local parsing of PDF (tables), DOCX and audio (ASR). Pulls torch, so CI does not install it.
+docling = ["docling[asr]>=2.157,<3"]
 
 [dependency-groups]
 dev = [
+  "hypothesis>=6.170,<7",
   "import-linter>=2.1",
+  "moto[s3,sqs]>=5.2.7,<6",
   "mypy>=1.13",
   "pytest>=8.3",
   "pytest-cov>=6.0",
@@ -44,13 +55,13 @@ known-first-party = ["genai_platform", "coverage_check", "stacks"]
 strict = true
 python_version = "3.12"
 files = ["src", "tools", "tests", "infra"]
-mypy_path = "tools:infra"
+mypy_path = "tools:infra:tests"
 explicit_package_bases = true
 exclude = ["cdk\\.out"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "infra/tests"]
-pythonpath = ["tools", "infra"]
+pythonpath = ["tools", "infra", "tests"]
 addopts = "-ra --strict-markers --cov=src --cov=tools --cov-report=term-missing"
 
 [tool.importlinter]
