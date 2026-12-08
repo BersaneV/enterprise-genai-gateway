@@ -1,5 +1,5 @@
 import { Badge } from '@/components/ui/badge'
-import type { Citation, ConfidenceLabel, Plan } from '@/lib/api'
+import type { Citation, ConfidenceLabel, Finding, Plan } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export interface TurnState {
@@ -15,6 +15,33 @@ export interface TurnState {
   clarification: boolean
   prompt: string
   error: string | null
+  answerId: string | null
+  sentAs: string | null // the question as the model received it (PII masked)
+  blocked: boolean
+  findings: Finding[]
+}
+
+const KIND: Record<string, string> = {
+  prompt_injection: 'Prompt injection',
+  forbidden_topic: 'Forbidden topic',
+  toxicity: 'Toxicity',
+  ungrounded: 'Not supported by the sources',
+  pii: 'Personal data masked',
+}
+
+/** What the guardrails did: blocking findings, then masked personal data, one line each. */
+function Findings({ findings }: { findings: Finding[] }) {
+  const lines = [...new Set(findings.map((f) => `${KIND[f.kind] ?? f.kind} · ${f.detail.replace(/_/g, ' ')}`))]
+  if (!lines.length) return null
+  return (
+    <ul className="flex flex-wrap gap-1.5 text-xs" aria-label="Policy findings">
+      {lines.map((line) => (
+        <li key={line} className="rounded-sm bg-muted px-1.5 py-0.5 text-muted-foreground">
+          {line}
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 const LABEL_TONE: Record<ConfidenceLabel, string> = {
@@ -104,7 +131,15 @@ function SourceList({ turn, onOpen }: { turn: TurnState; onOpen: (c: Citation) =
   )
 }
 
-export function Turn({ turn, onOpen }: { turn: TurnState; onOpen: (c: Citation) => void }) {
+export function Turn({
+  turn,
+  onOpen,
+  onLineage,
+}: {
+  turn: TurnState
+  onOpen: (c: Citation) => void
+  onLineage: (answerId: string) => void
+}) {
   return (
     <article className="animate-in fade-in-0 slide-in-from-bottom-2 space-y-3 duration-300" aria-labelledby={`q-${turn.id}`}>
       <h2 id={`q-${turn.id}`} className="text-base font-semibold text-foreground">
@@ -115,7 +150,13 @@ export function Turn({ turn, onOpen }: { turn: TurnState; onOpen: (c: Citation) 
           Searching the documents…
         </p>
       )}
-      {turn.plan && !turn.clarification && <Reasoning plan={turn.plan} />}
+      {turn.sentAs && turn.sentAs !== turn.question && (
+        <p className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground/80">Sent as </span>
+          <span className="font-mono text-xs">{turn.sentAs}</span>
+        </p>
+      )}
+      {turn.plan && !turn.clarification && !turn.blocked && <Reasoning plan={turn.plan} />}
       {turn.text && <AnswerText turn={turn} onOpen={onOpen} />}
       {turn.status === 'error' && (
         <p role="alert" className="rounded-md border border-pencil/40 bg-pencil/8 px-3 py-2 text-sm text-pencil">
@@ -124,7 +165,11 @@ export function Turn({ turn, onOpen }: { turn: TurnState; onOpen: (c: Citation) 
       )}
       {turn.status === 'done' && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {turn.clarification ? (
+          {turn.blocked ? (
+            <Badge variant="outline" className={LABEL_TONE.low}>
+              Blocked by policy
+            </Badge>
+          ) : turn.clarification ? (
             <Badge variant="outline">Needs more detail</Badge>
           ) : turn.grounded ? (
             <Badge variant="outline" className={LABEL_TONE[turn.label]}>
@@ -136,8 +181,18 @@ export function Turn({ turn, onOpen }: { turn: TurnState; onOpen: (c: Citation) 
             </Badge>
           )}
           {turn.prompt && <span className="font-mono">{turn.prompt}</span>}
+          {turn.answerId && (
+            <button
+              type="button"
+              onClick={() => onLineage(turn.answerId!)}
+              className="rounded-sm px-1 font-medium text-binding underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              Lineage
+            </button>
+          )}
         </div>
       )}
+      {turn.status === 'done' && <Findings findings={turn.findings} />}
       {turn.citations.length > 0 && turn.grounded && <SourceList turn={turn} onOpen={onOpen} />}
     </article>
   )

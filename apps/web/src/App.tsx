@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { LineageSheet } from '@/components/LineageSheet'
 import { SourceSheet } from '@/components/SourceSheet'
 import { Turn, type TurnState } from '@/components/Turn'
 import { Uploads } from '@/components/Uploads'
@@ -44,6 +45,7 @@ export default function App() {
   const [question, setQuestion] = useState('')
   const [conversation, setConversation] = useState<string | null>(null)
   const [open, setOpen] = useState<Citation | null>(null)
+  const [lineage, setLineage] = useState<string | null>(null)
   const busy = turns.some((t) => t.status === 'searching' || t.status === 'streaming')
   const field = useRef<HTMLTextAreaElement>(null)
   const end = useRef<HTMLDivElement>(null)
@@ -67,6 +69,7 @@ export default function App() {
       {
         id, question: text, text: '', status: 'searching', plan: null, citations: [], confidence: 0,
         label: 'low', grounded: true, clarification: false, prompt: '', error: null,
+        answerId: null, sentAs: null, blocked: false, findings: [],
       },
     ])
     try {
@@ -79,7 +82,8 @@ export default function App() {
           setConversation(a.conversation_id)
           update(id, () => ({ text: a.answer, citations: a.citations, confidence: a.confidence,
             label: a.confidence_label, grounded: a.grounded, clarification: a.clarification,
-            prompt: a.prompt, plan: a.plan, status: 'done' }))
+            prompt: a.prompt, plan: a.plan, status: 'done', answerId: a.answer_id ?? null,
+            sentAs: a.question ?? null, blocked: a.blocked ?? false, findings: a.findings ?? [] }))
         },
       })
     } catch (error) {
@@ -124,7 +128,7 @@ export default function App() {
             {turns.length === 0 ? (
               <EmptyState onPick={(q) => { setQuestion(q); field.current?.focus() }} />
             ) : (
-              turns.map((t) => <Turn key={t.id} turn={t} onOpen={setOpen} />)
+              turns.map((t) => <Turn key={t.id} turn={t} onOpen={setOpen} onLineage={setLineage} />)
             )}
             <div ref={end} />
           </div>
@@ -163,6 +167,7 @@ export default function App() {
       </div>
 
       <SourceSheet citation={open} onClose={() => setOpen(null)} />
+      <LineageSheet answerId={lineage} onClose={() => setLineage(null)} />
     </div>
   )
 }
