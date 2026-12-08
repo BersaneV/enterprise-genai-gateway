@@ -1,16 +1,24 @@
 // Slice 2 "done when": upload a corpus document, ask, get a streamed answer whose citation opens the
 // right passage; a question outside the corpus gets "no evidence". Real Ollama, real index.
 import path from 'node:path'
-import { expect, test } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
 
 const ROOT = path.resolve(import.meta.dirname, '../../..')
 const RUNBOOK = path.join(ROOT, 'data/corpus/files/policies/incident-response-runbook.md')
 const SHOTS = path.join(ROOT, 'evals/reports/slice-02')
 
+/** WCAG 2.x A/AA rules (contrast included) on the page as it is now. */
+async function expectAccessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+}
+
 test('upload, streamed cited answer, no evidence outside the corpus', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Ask a question about your documents' })).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/e2e-1-empty.png` })
+  await expectAccessible(page)
 
   // 1. Upload a corpus document into an isolated collection and wait until it is indexed.
   await page.getByLabel('Upload documents').setInputFiles(RUNBOOK)
@@ -29,6 +37,7 @@ test('upload, streamed cited answer, no evidence outside the corpus', async ({ p
   await expect(turn.locator('p.caret')).toHaveCount(0)
   await expect(turn.locator('p.font-serif')).toContainText(/privacy office/i)
   await page.screenshot({ path: `${SHOTS}/e2e-4-answer.png` })
+  await expectAccessible(page)
 
   // 3. The citation opens the uploaded document at the right passage.
   await turn.getByRole('button', { name: /^Source 1/ }).click()
@@ -37,6 +46,7 @@ test('upload, streamed cited answer, no evidence outside the corpus', async ({ p
   await expect(sheet.locator('mark')).toContainText('notify the privacy office within one hour')
   await page.waitForTimeout(800) // let the highlighter sweep finish
   await page.screenshot({ path: `${SHOTS}/e2e-5-citation.png` })
+  await expectAccessible(page)
   await page.keyboard.press('Escape')
   await expect(sheet).toBeHidden()
 
@@ -48,4 +58,5 @@ test('upload, streamed cited answer, no evidence outside the corpus', async ({ p
   await expect(last).toContainText('No evidence found in the indexed documents')
   await expect(last.getByRole('button', { name: /^Source/ })).toHaveCount(0)
   await page.screenshot({ path: `${SHOTS}/e2e-6-no-evidence.png` })
+  await expectAccessible(page)
 })
