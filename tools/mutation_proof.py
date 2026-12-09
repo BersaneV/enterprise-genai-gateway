@@ -279,11 +279,9 @@ def run(mutation: Mutation) -> dict[str, object]:
         )
     finally:
         path.write_text(original, encoding="utf-8")
-    tail = (
-        (done.stdout + done.stderr).strip().splitlines()[-1]
-        if (done.stdout + done.stderr).strip()
-        else ""
-    )
+    lines = (done.stdout + done.stderr).strip().splitlines()
+    summary = [ln.strip() for ln in lines if " failed" in ln or " passed" in ln]
+    tail = (summary or lines or [""])[-1]
     return {
         **asdict(mutation),
         "result": "red" if done.returncode != 0 else "SURVIVED",
