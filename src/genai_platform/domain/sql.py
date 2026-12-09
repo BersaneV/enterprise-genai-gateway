@@ -14,19 +14,89 @@ _WRITE = re.compile(
 # connection (set_config, pg_sleep, pg_advisory_lock), read files of the server or call out of the
 # database, so "not on the list" is the safe default; plain reporting queries need very few.
 SAFE_FUNCTIONS = frozenset(
-    (
-        "abs avg bool_and bool_or cast ceil ceiling char_length coalesce concat count date_part "
-        "date_trunc dense_rank extract first_value floor greatest lag last_value lead least left "
-        "length lower ltrim max min nullif position rank replace right round row_number rtrim "
-        "split_part string_agg substr substring sum to_char trim upper"
-    ).split()  # noqa: SIM905
+    [
+        "abs",
+        "avg",
+        "bool_and",
+        "bool_or",
+        "cast",
+        "ceil",
+        "ceiling",
+        "char_length",
+        "coalesce",
+        "concat",
+        "count",
+        "date_part",
+        "date_trunc",
+        "dense_rank",
+        "extract",
+        "first_value",
+        "floor",
+        "greatest",
+        "lag",
+        "last_value",
+        "lead",
+        "least",
+        "left",
+        "length",
+        "lower",
+        "ltrim",
+        "max",
+        "min",
+        "nullif",
+        "position",
+        "rank",
+        "replace",
+        "right",
+        "round",
+        "row_number",
+        "rtrim",
+        "split_part",
+        "string_agg",
+        "substr",
+        "substring",
+        "sum",
+        "to_char",
+        "trim",
+        "upper",
+    ]
 )
 # Words that may precede "(" without being a function call.
 _NOT_CALLS = frozenset(
-    (
-        "all and any as between by case else except exists filter from group having ilike in "
-        "intersect join like not on or over select some then union using values when where with"
-    ).split()  # noqa: SIM905
+    [
+        "all",
+        "and",
+        "any",
+        "as",
+        "between",
+        "by",
+        "case",
+        "else",
+        "except",
+        "exists",
+        "filter",
+        "from",
+        "group",
+        "having",
+        "ilike",
+        "in",
+        "intersect",
+        "join",
+        "like",
+        "not",
+        "on",
+        "or",
+        "over",
+        "select",
+        "some",
+        "then",
+        "union",
+        "using",
+        "values",
+        "when",
+        "where",
+        "with",
+    ]
 )
 _CALL = re.compile(r"((?:[A-Za-z_]\w*\s*\.\s*)*[A-Za-z_]\w*)\s*\(")
 _TABLE = re.compile(r"\b(?:from|join)\s+([A-Za-z_][\w.]*)", re.IGNORECASE)
