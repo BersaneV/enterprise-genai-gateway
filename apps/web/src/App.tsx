@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { LineageSheet } from '@/components/LineageSheet'
+import { Reviews } from '@/components/Reviews'
 import { SourceSheet } from '@/components/SourceSheet'
 import { Turn, type TurnState } from '@/components/Turn'
 import { Uploads } from '@/components/Uploads'
@@ -46,6 +47,7 @@ export default function App() {
   const [conversation, setConversation] = useState<string | null>(null)
   const [open, setOpen] = useState<Citation | null>(null)
   const [lineage, setLineage] = useState<string | null>(null)
+  const [view, setView] = useState<'questions' | 'review'>('questions')
   const busy = turns.some((t) => t.status === 'searching' || t.status === 'streaming')
   const field = useRef<HTMLTextAreaElement>(null)
   const end = useRef<HTMLDivElement>(null)
@@ -105,7 +107,26 @@ export default function App() {
             <h1 className="text-lg leading-tight font-semibold tracking-tight">Policy desk</h1>
             <p className="text-sm leading-normal text-binding-foreground/80">Enterprise GenAI Gateway · grounded answers</p>
           </div>
-          {turns.length > 0 && (
+          <nav aria-label="Sections" className="flex gap-1">
+            {(
+              [
+                ['questions', 'Questions'],
+                ['review', 'Compliance review'],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                size="sm"
+                variant="ghost"
+                aria-current={view === key ? 'page' : undefined}
+                className={`text-binding-foreground hover:bg-white/10 hover:text-binding-foreground ${view === key ? 'bg-white/15' : ''}`}
+                onClick={() => setView(key)}
+              >
+                {label}
+              </Button>
+            ))}
+          </nav>
+          {view === 'questions' && turns.length > 0 && (
           <Button
             size="sm"
             variant="ghost"
@@ -122,7 +143,13 @@ export default function App() {
         </div>
       </header>
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      {view === 'review' && (
+        <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+          <Reviews />
+        </div>
+      )}
+
+      <div hidden={view !== 'questions'} className="mx-auto grid w-full max-w-6xl flex-1 gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <main className="flex min-w-0 flex-col">
           <div className="flex-1 space-y-10" aria-live="polite">
             {turns.length === 0 ? (

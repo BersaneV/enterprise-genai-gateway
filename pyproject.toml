@@ -13,6 +13,7 @@ dependencies = [
   "fastembed>=0.9.1,<0.10",
   "huggingface-hub>=1.33,<2",
   "jsonschema>=4.26,<5",
+  "mcp>=2.3,<2.4",
   "onnxruntime>=1.32,<2",
   "pg8000>=1.31,<2",
   "presidio-analyzer>=2.2.366,<2.3",
@@ -20,6 +21,7 @@ dependencies = [
   "python-multipart>=0.0.34,<0.1",
   "pyyaml>=6.0.4,<7",
   "sqlalchemy>=2.1,<2.2",
+  "strands-agents[ollama]>=1.69,<1.70",
   "tokenizers>=0.23,<0.24",
   "uvicorn>=0.56,<0.57",
 ]
@@ -57,7 +59,7 @@ target-version = "py312"
 
 [tool.ruff.format]
 # Slice 1 oracle files are frozen byte for byte at their own commit (see CONTRIBUTING: oracle first).
-exclude = ["tests/oracle/**", "tests/contract/**", "tests/doubles.py", "tests/doubles_security.py", "tests/conftest.py"]
+exclude = ["tests/oracle/**", "tests/contract/**", "tests/doubles.py", "tests/doubles_security.py", "tests/doubles_agents.py", "tests/conftest.py"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "N", "PT", "PL"]
@@ -69,6 +71,7 @@ known-first-party = ["genai_platform", "coverage_check", "stacks"]
 "**/tests/**" = ["S101", "S603", "PLR2004"]
 "tests/{oracle,contract}/**" = ["E501", "PT018", "S106", "PLC0415", "RUF007", "RUF100", "I001", "RUF059", "S105"]
 "tests/doubles_security.py" = ["E501"]  # slice 3 oracle double, frozen at its commit
+"tests/doubles_agents.py" = ["E501", "PLC0415", "PLR0913", "S104", "S113", "RUF012", "PLR0915"]  # slice 4 oracle harness
 "tests/conftest.py" = ["PLC0415", "PT022"]
 
 [tool.mypy]
@@ -95,6 +98,16 @@ disable_error_code = ["assignment", "attr-defined"]
 # The frozen slice 1 oracle types spans with a settable Protocol; TextSpan is a frozen dataclass.
 module = ["oracle.test_chunking_properties"]
 disable_error_code = ["arg-type", "return-value"]
+
+[[tool.mypy.overrides]]
+# The slice 4 oracle is frozen at its commit: it types a scripted Strands model loosely (the SDK's
+# Model signatures are generic), passes an httpx client to the mcp SDK (which names its own copy
+# httpx2) and starts threads in comprehensions.
+module = [
+  "doubles_agents", "oracle.test_agent_runtime", "oracle.test_agent_logic", "oracle.test_mcp_protocol",
+  "oracle.test_reviews_api",
+]
+disable_error_code = ["override", "func-returns-value", "arg-type", "truthy-function", "unused-ignore"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "infra/tests"]

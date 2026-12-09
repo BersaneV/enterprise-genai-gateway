@@ -7,6 +7,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol, runtime_checkable
 
+from genai_platform.domain.agents import (
+    ApprovalDecision,
+    ReviewTask,
+    RunOutcome,
+    Ticket,
+    TicketDraft,
+)
 from genai_platform.domain.answers import Message, PromptTemplate
 from genai_platform.domain.documents import Chunk, Entity, SearchHit, SourceDocument
 from genai_platform.domain.governance import AuditEvent
@@ -205,4 +212,41 @@ class SqlPermissionError(RuntimeError):
 class SqlExecutor(Protocol):
     def query(self, sql: str, max_rows: int = 100) -> tuple[list[str], list[list[object]]]:
         """Run one read-only statement: (columns, rows). Raise SqlPermissionError on refusal."""
+        ...
+
+
+class LegacyError(RuntimeError):
+    """The legacy system refused the request or stayed unavailable."""
+
+
+class LegacyTimeoutError(LegacyError):
+    """The legacy system did not answer in time (after retries)."""
+
+
+class TicketSystem(Protocol):
+    def create(self, draft: TicketDraft, idempotency_key: str) -> Ticket:
+        """Create a ticket; one key never creates two. Raise LegacyError on failure."""
+        ...
+
+
+class EventPublisher(Protocol):
+    def publish(self, event_type: str, detail: Mapping[str, Any]) -> None: ...
+
+
+class AgentRuntime(Protocol):
+    """Runs a compliance review with agents. A run that needs a human decision pauses (status
+    AWAITING_APPROVAL) and keeps its state until `resume` or `close`."""
+
+    def start(self, task: ReviewTask) -> RunOutcome: ...
+
+    def resume(self, run_id: str, decisions: Sequence[ApprovalDecision]) -> RunOutcome:
+        """Apply the decisions to the pending approvals and continue. KeyError: no such run."""
+        ...
+
+    def cancel(self, run_id: str) -> None:
+        """Stop a running or paused run; the running `start` or `resume` returns CANCELLED."""
+        ...
+
+    def close(self, run_id: str) -> None:
+        """Release a paused run that will never be resumed."""
         ...

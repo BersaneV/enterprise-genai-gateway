@@ -18,6 +18,8 @@ the content policy changes.
 | Role | Local (`ENV=local`) | AWS (`ENV=aws`) |
 |---|---|---|
 | Chat model | `qwen3.5:4b` on Ollama (digest pinned in `tools/ollama-models.lock`) | Amazon Bedrock Converse (`BEDROCK_MODEL_ID`, Nova Lite by default) |
+| Agents (slice 4) | `qwen3.5:4b` (Apache-2.0) through Strands Agents on Ollama | Strands Agents on Amazon Bedrock Converse (`BEDROCK_AGENT_MODEL_ID`) |
+| Compliance vote (slice 4) | `qwen3.5:4b`, `gpt-oss:20b` and `granite4:3b`, all Apache-2.0 (licences as published by their maintainers; digests pinned in `tools/ollama-models.lock`); a tie goes to the most severe label | Bedrock models listed in `BEDROCK_ENSEMBLE_MODEL_IDS` |
 | Embeddings | `qwen3-embedding:0.6b` (1024 dims) | Amazon Titan Text Embeddings v2 |
 | Reranker | fastembed `Xenova/ms-marco-MiniLM-L-6-v2` | Bedrock Rerank (`RERANK_MODEL_ARN`) |
 | Prompt injection | `protectai/deberta-v3-base-prompt-injection-v2` (Apache-2.0), revision `90c9989b`, ONNX Runtime | Bedrock Guardrails prompt attack filter |

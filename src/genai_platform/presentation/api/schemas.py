@@ -6,9 +6,17 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from genai_platform.application.governance import SqlAnswer
+from genai_platform.application.reviews import ApprovalRecord, ReviewRecord
 from genai_platform.domain.answers import (
     Answer,
     Citation,
@@ -221,3 +229,117 @@ class SqlAnswerOut(BaseModel):
     @classmethod
     def of(cls, a: SqlAnswer) -> SqlAnswerOut:
         return cls(answer_id=a.id, question=a.question, sql=a.sql, columns=a.columns, rows=a.rows)
+
+
+# --- compliance reviews ---
+
+
+ENFORCED = {
+    "supervisor": {"turns", "total_tokens", "timeout_seconds"},
+    "graph": {"nodes", "timeout_seconds"},
+    "swarm": {"nodes", "handoffs", "timeout_seconds"},
+}
+
+
+class LimitsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turns: int = Field(default=12, ge=1, le=50, description="Model turns of the whole request.")
+    total_tokens: int = Field(default=40_000, ge=1_000, le=200_000)
+    timeout_seconds: float = Field(default=300.0, ge=1, le=900)
+    nodes: int = Field(default=6, ge=1, le=20, description="Graph nodes or swarm iterations.")
+    handoffs: int = Field(default=6, ge=1, le=20, description="Swarm handoffs.")
+
+
+class ReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: Question = Field(examples=["Does the password standard meet control AC-7?"])
+    mode: Literal["supervisor", "graph", "swarm"] = "supervisor"
+    limits: LimitsIn | None = Field(
+        default=None,
+        description="Only limits the mode enforces may be set: supervisor turns, total_tokens and "
+        "timeout_seconds; graph nodes and timeout_seconds (checked between nodes); swarm nodes, "
+        "handoffs and timeout_seconds (between nodes, and each node is bounded by it).",
+    )
+    requester: str = Field(default="", max_length=100)
+
+    @model_validator(mode="after")
+    def _only_enforced_limits(self) -> ReviewRequest:
+        if self.limits is None:
+            return self
+        unused = self.limits.model_fields_set - ENFORCED[self.mode]
+        if unused:
+            raise ValueError(f"limits {sorted(unused)} are not enforced in {self.mode} mode")
+        return self
+
+
+class DecisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approve", "deny"]
+    decided_by: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+    note: str = Field(default="", max_length=500)
+
+
+class ToolCallOut(BaseModel):
+    agent: str
+    tool: str
+    arguments: dict[str, Any]
+    status: Literal["running", "ok", "error", "blocked", "denied"]
+    output: str
+
+
+class ApprovalOut(BaseModel):
+    id: str
+    review_id: str
+    agent: str
+    tool: str
+    arguments: dict[str, Any]
+    reason: str
+    status: Literal["pending", "approved", "denied", "expired", "cancelled"]
+    decided_by: str | None = None
+
+    @classmethod
+    def of(cls, a: ApprovalRecord) -> ApprovalOut:
+        return cls(
+            id=a.id, review_id=a.review_id, agent=a.agent, tool=a.tool, arguments=a.arguments,
+            reason=a.reason, status=a.status,  # type: ignore[arg-type]
+            decided_by=a.decided_by or None,
+        )  # fmt: skip
+
+
+class ReviewOut(BaseModel):
+    id: str
+    question: str
+    status: Literal[
+        "running", "awaiting_approval", "completed", "stopped", "denied", "cancelled", "failed"
+    ]
+    stop_reason: str | None
+    answer: str
+    error: str
+    trail: list[ToolCallOut]
+    approvals: list[ApprovalOut]
+    created_at: datetime
+
+    @classmethod
+    def of(cls, r: ReviewRecord) -> ReviewOut:
+        return cls(
+            id=r.id, question=r.question, status=r.status.value,
+            stop_reason=r.stop_reason.value if r.stop_reason else None, answer=r.answer,
+            error=r.error, created_at=r.created_at,
+            trail=[
+                ToolCallOut(
+                    agent=t.agent, tool=t.tool, arguments=dict(t.arguments),
+                    status=t.status, output=t.output,  # type: ignore[arg-type]
+                )
+                for t in r.trail
+            ],
+            approvals=[ApprovalOut.of(a) for a in r.approvals],
+        )  # fmt: skip
+
+
+class WebhookAccepted(BaseModel):
+    accepted: bool = True

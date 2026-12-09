@@ -9,6 +9,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+os.environ.setdefault(
+    "ENV", "local"
+)  # the test suite runs the local stack; production code never defaults it
 
 
 @pytest.fixture(scope="session")

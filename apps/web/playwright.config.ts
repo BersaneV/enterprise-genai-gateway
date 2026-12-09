@@ -22,6 +22,7 @@ export default defineConfig({
       cwd: '../..',
       url: `http://127.0.0.1:${API_PORT}/healthz`,
       env: {
+        ENV: 'local', // the development secrets exist only when ENV is explicitly local
         ANSWER_COLLECTION: process.env.E2E_COLLECTION ?? 'e2e-slice-02',
         DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql://genai:local-dev-only@127.0.0.1:5432/genai',
       },

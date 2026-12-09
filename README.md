@@ -24,7 +24,7 @@ Local models (needs [Ollama](https://ollama.com) and about 22 GB of disk):
 
 ```bash
 make doctor         # compose, Colima disk, Ollama and the pinned model digests (tools/ollama-models.lock)
-make models         # pull qwen3.5:4b, gpt-oss:20b, qwen3-embedding:0.6b, qwen3-vl:4b, mxbai-embed-large
+make models         # pull qwen3.5:4b, gpt-oss:20b, qwen3-embedding:0.6b, qwen3-vl:4b, mxbai-embed-large, granite4:3b
 make install-local  # adds Docling (PDF tables, DOCX, audio ASR; pulls torch)
 make demo-ingest    # ingest data/corpus (MD, HTML, CSV, PDF, PNG, MP3) into three indexes, print quality metrics
 make eval-local     # 15 golden queries per index + embedder comparison -> evals/reports/
@@ -47,6 +47,37 @@ dropped from the index. Each port has a local and an AWS adapter that pass the s
 
 The corpus in `data/corpus/` is NIST SP 800-53 Rev. 5 (public domain) plus internal policies of a fictitious company
 with invented PII; provenance in [`data/corpus/SOURCES.md`](data/corpus/SOURCES.md).
+
+## Agents and MCP (slice 4)
+
+A **compliance review**: a supervisor agent delegates to a researcher, a compliance analyst and a writer
+(agents-as-tools on [Strands Agents](https://github.com/strands-agents), the same specialists also run as a
+Graph with a conditional edge or as a Swarm). The researcher searches the corpus and the compliance database
+through two MCP servers, the analyst classifies the finding by a **vote of several models**, the writer drafts
+it with a prompt chain that branches on the verdict, and the supervisor may propose a ticket in the legacy
+system. **Nothing is created until a person approves**: the run pauses on a Strands interrupt, the approval
+screen lists what is about to happen, and `create_ticket` itself refuses to run without a token bound to the
+exact approved arguments. A "no" ends the run with no effect.
+
+| Piece | Where |
+|---|---|
+| `AgentRuntime` port and the review use cases | `application/ports.py`, `application/reviews.py`, `application/agents.py` |
+| Strands runtime (Ollama locally, Bedrock on AWS, sessions in files or S3) | `infrastructure/strands_runtime.py`, `infrastructure/{local,aws}/agents.py` |
+| MCP servers (mcp 2.3, stateless streamable HTTP) | `presentation/mcp/` (`docs-search` for Lambda, `enterprise-tools` for ECS) |
+| Legacy ticket mock (slow, flaky, signed webhooks) and its client | `tools/legacy_mock/`, `infrastructure/legacy.py` |
+| Limits with stop reasons (turns, tokens, time, nodes, handoffs) and cancellation | `domain/agents.py`, `infrastructure/strands_runtime.py` |
+
+Run it with the real models (needs `make up`, `make models` and `make demo-ingest`):
+
+```bash
+make demo-agents ATTEMPTS=3   # approve and deny paths; transcript and success rates in evals/reports/slice-04/
+```
+
+Every call to a tool that crosses the trust boundary (the two MCP servers, the ensemble and the writer) passes the
+guardrails, and every call, delegation between agents included, is audited and trailed (delegation is not screened
+again: what crosses it was screened where it entered, see `docs/mcp-servers.md`); `tools/mutation_proof.py` switches each rule
+off in turn and shows its tests going red (`evals/reports/slice-04/oracle-mutations.md`). Reviews and pending
+approvals live in process memory (a restart loses a paused run); the audit log keeps the permanent record.
 
 ## Architecture
 

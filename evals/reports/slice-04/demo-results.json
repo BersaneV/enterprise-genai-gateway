@@ -1,0 +1,131 @@
+{
+  "date": "2026-12-09",
+  "model": "qwen3.5:4b",
+  "attempts": 3,
+  "summary": {
+    "approve": "3/3",
+    "deny": "3/3"
+  },
+  "results": [
+    {
+      "path": "approve",
+      "ok": true,
+      "reason": "ok",
+      "seconds": 101.1,
+      "status": "completed",
+      "tools": [
+        "supervisor:research",
+        "researcher:search_documents",
+        "researcher:query_compliance_db",
+        "researcher:search_documents",
+        "supervisor:analyze",
+        "analyst:classify_compliance",
+        "supervisor:write_report",
+        "writer:draft_finding",
+        "supervisor:create_ticket"
+      ],
+      "tickets_before": 0,
+      "tickets_after": 1
+    },
+    {
+      "path": "deny",
+      "ok": true,
+      "reason": "ok",
+      "seconds": 101.4,
+      "status": "denied",
+      "tools": [
+        "supervisor:research",
+        "researcher:search_documents",
+        "researcher:query_compliance_db",
+        "researcher:search_documents",
+        "supervisor:analyze",
+        "analyst:classify_compliance",
+        "supervisor:write_report",
+        "writer:draft_finding",
+        "supervisor:create_ticket"
+      ],
+      "tickets_before": 1,
+      "tickets_after": 1
+    },
+    {
+      "path": "approve",
+      "ok": true,
+      "reason": "ok",
+      "seconds": 103.3,
+      "status": "completed",
+      "tools": [
+        "supervisor:research",
+        "researcher:search_documents",
+        "researcher:query_compliance_db",
+        "researcher:search_documents",
+        "supervisor:analyze",
+        "analyst:classify_compliance",
+        "supervisor:write_report",
+        "writer:draft_finding",
+        "supervisor:create_ticket"
+      ],
+      "tickets_before": 1,
+      "tickets_after": 2
+    },
+    {
+      "path": "deny",
+      "ok": true,
+      "reason": "ok",
+      "seconds": 97.4,
+      "status": "denied",
+      "tools": [
+        "supervisor:research",
+        "researcher:search_documents",
+        "researcher:query_compliance_db",
+        "researcher:search_documents",
+        "supervisor:analyze",
+        "analyst:classify_compliance",
+        "supervisor:write_report",
+        "writer:draft_finding",
+        "supervisor:create_ticket"
+      ],
+      "tickets_before": 2,
+      "tickets_after": 2
+    },
+    {
+      "path": "approve",
+      "ok": true,
+      "reason": "ok",
+      "seconds": 102.8,
+      "status": "completed",
+      "tools": [
+        "supervisor:research",
+        "researcher:search_documents",
+        "researcher:query_compliance_db",
+        "researcher:search_documents",
+        "supervisor:analyze",
+        "analyst:classify_compliance",
+        "supervisor:write_report",
+        "writer:draft_finding",
+        "supervisor:create_ticket"
+      ],
+      "tickets_before": 2,
+      "tickets_after": 3
+    },
+    {
+      "path": "deny",
+      "ok": true,
+      "reason": "ok",
+      "seconds": 97.4,
+      "status": "denied",
+      "tools": [
+        "supervisor:research",
+        "researcher:search_documents",
+        "researcher:query_compliance_db",
+        "researcher:search_documents",
+        "supervisor:analyze",
+        "analyst:classify_compliance",
+        "supervisor:write_report",
+        "writer:draft_finding",
+        "supervisor:create_ticket"
+      ],
+      "tickets_before": 3,
+      "tickets_after": 3
+    }
+  ]
+}

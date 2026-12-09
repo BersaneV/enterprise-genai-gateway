@@ -1,0 +1,7 @@
+# Who may read which document domains through the agents' tools (docs-search MCP server).
+# A role that is not listed reads nothing. The role reaches the server as the `x-gateway-role` header,
+# a stand-in for a verified identity claim (production authentication is out of scope).
+version: 1.0.0
+roles:
+  employee: [identity, security-policy, incident-response, training]
+  compliance-analyst: [identity, security-policy, incident-response, training, records-management, security-controls]

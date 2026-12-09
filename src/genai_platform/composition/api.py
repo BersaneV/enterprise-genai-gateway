@@ -6,6 +6,7 @@ Run locally:  uv run uvicorn --factory genai_platform.composition.api:create --p
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import boto3
@@ -17,11 +18,13 @@ from genai_platform.application.ingestion import IngestDocument
 from genai_platform.application.ports import (
     AuditLog,
     ConversationStore,
+    GuardrailEngine,
     LLMProvider,
     PromptRegistry,
     Reranker,
 )
 from genai_platform.application.rag import AnswerQuestion
+from genai_platform.composition.agents import event_publisher, review_service, secret
 from genai_platform.composition.governance import guardrails_and_audit, text_to_sql
 from genai_platform.composition.ingestion import STRATEGIES, Adapters, build
 from genai_platform.infrastructure.aws.bedrock import (
@@ -82,9 +85,25 @@ def services(
     return answers, ingest
 
 
+@dataclass
+class Services:
+    answers: AnswerQuestion
+    ingest: IngestDocument
+    audit: AuditLog
+    sql: AnswerWithSql | None
+    llm: LLMProvider
+    prompts: PromptRegistry
+    guardrails: GuardrailEngine
+
+
 def _services(
     env: str, adapters: Adapters, collection: str
 ) -> tuple[AnswerQuestion, IngestDocument, AuditLog, AnswerWithSql | None]:
+    s = _build(env, adapters, collection)
+    return s.answers, s.ingest, s.audit, s.sql
+
+
+def _build(env: str, adapters: Adapters, collection: str) -> Services:
     llm, reranker, prompts, conversations = _rag_local() if env == "local" else _rag_aws()
     guardrails, audit = guardrails_and_audit(env)
     answers = AnswerQuestion(
@@ -110,15 +129,31 @@ def _services(
         audit=audit,
     )
     sql = text_to_sql(env, llm, prompts, guardrails, audit)
-    return answers, ingest, audit, sql
+    return Services(answers, ingest, audit, sql, llm, prompts, guardrails)
 
 
 def create() -> FastAPI:
     env = os.environ.get("ENV", "local")
     collection = os.environ.get("ANSWER_COLLECTION", DEFAULT_COLLECTION)
     adapters = build(env, Path(os.environ.get("CORPUS_DIR", "data/corpus")))
-    answers, ingest, audit, sql = _services(env, adapters, collection)
-    return create_app(answers=answers, ingest=ingest, audit=audit, sql=sql)
+    s = _build(env, adapters, collection)
+    # On AWS the agents and the webhook are opt-in (their routes answer 503 until configured).
+    agents = env == "local" or bool(os.environ.get("BEDROCK_AGENT_MODEL_ID"))
+    webhooks = env == "local" or bool(os.environ.get("EVENT_BUS_NAME"))
+    reviews = (
+        review_service(env, chat=s.llm, prompts=s.prompts, guardrails=s.guardrails, audit=s.audit)
+        if agents
+        else None
+    )
+    return create_app(
+        answers=s.answers,
+        ingest=s.ingest,
+        audit=s.audit,
+        sql=s.sql,
+        reviews=reviews,
+        events=event_publisher(env) if webhooks else None,
+        webhook_secret=secret("LEGACY_WEBHOOK_SECRET", env) if webhooks else None,
+    )
 
 
 if __name__ == "__main__":

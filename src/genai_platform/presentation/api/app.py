@@ -6,11 +6,15 @@ POST /v1/answer-jobs        asynchronous answer: 202 + job id; GET /v1/answer-jo
 POST /v1/documents          upload a document: 202 + id; GET /v1/documents/{id} for status
 GET  /v1/answers/{id}/lineage   answer -> passages -> documents -> versions, prompt, model, policy
 POST /v1/sql-answers        text-to-SQL over the allowlisted tables, as a read-only database role
+POST /v1/reviews            start a compliance review by agents; GET /v1/reviews/{id}: status, trail
+GET  /v1/approvals          what waits for a human; POST .../{id}/decision approves or denies
+POST /v1/webhooks/legacy    signed events from the legacy system
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import re
 import threading
@@ -25,7 +29,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from genai_platform.application.governance import AnswerWithSql, SqlRejectedError
 from genai_platform.application.ingestion import IngestDocument
-from genai_platform.application.ports import AuditLog, LLMError, LLMTimeoutError
+from genai_platform.application.ports import AuditLog, EventPublisher, LLMError, LLMTimeoutError
 from genai_platform.application.rag import (
     AnswerQuestion,
     DoneEvent,
@@ -33,6 +37,13 @@ from genai_platform.application.rag import (
     SourcesEvent,
     TokenEvent,
 )
+from genai_platform.application.reviews import (
+    ApprovalAlreadyDecided,
+    ReviewService,
+    UnknownApproval,
+    UnknownReview,
+)
+from genai_platform.domain.agents import Limits, verify_webhook_signature
 from genai_platform.domain.answers import confidence_label
 from genai_platform.domain.documents import (
     DocumentMetadata,
@@ -41,17 +52,22 @@ from genai_platform.domain.documents import (
 )
 from genai_platform.presentation.api.schemas import (
     AnswerOut,
+    ApprovalOut,
     AskRequest,
     CitationOut,
+    DecisionRequest,
     DocumentOut,
     ErrorOut,
     JobOut,
     LineageOut,
     PlanOut,
+    ReviewOut,
+    ReviewRequest,
     SourcesOut,
     SqlAnswerOut,
     SqlRequest,
     TokenOut,
+    WebhookAccepted,
 )
 
 UPLOAD_FORMATS = {".md", ".markdown", ".txt", ".html", ".htm", ".csv", ".pdf", ".docx", ".png",
@@ -61,6 +77,18 @@ log = logging.getLogger(__name__)
 ERRORS: dict[int | str, dict[str, object]] = {
     502: {"model": ErrorOut, "description": "The model failed."},
     504: {"model": ErrorOut, "description": "The model timed out after retries."},
+}
+
+
+REVIEW_ERRORS: dict[int | str, dict[str, object]] = {
+    404: {"model": ErrorOut, "description": "No such review or approval."},
+    409: {"model": ErrorOut, "description": "The approval was already decided."},
+    503: {"model": ErrorOut, "description": "Compliance reviews are not configured."},
+}
+WEBHOOK_ERRORS: dict[int | str, dict[str, object]] = {
+    400: {"model": ErrorOut, "description": "Not a JSON event."},
+    401: {"model": ErrorOut, "description": "Missing or invalid signature."},
+    503: {"model": ErrorOut, "description": "Webhooks are not configured."},
 }
 
 
@@ -89,12 +117,15 @@ class _Registry[T]:
             return self._items.get(key)
 
 
-def create_app(  # noqa: PLR0915 - one closure per route
+def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
     *,
     answers: AnswerQuestion,
     ingest: IngestDocument,
     audit: AuditLog | None = None,
     sql: AnswerWithSql | None = None,
+    reviews: ReviewService | None = None,
+    events: EventPublisher | None = None,
+    webhook_secret: bytes | None = None,
     workers: int = 4,
 ) -> FastAPI:
     app = FastAPI(
@@ -103,6 +134,7 @@ def create_app(  # noqa: PLR0915 - one closure per route
         summary="Grounded answers with citations over the indexed corpus.",
     )
     pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="api-work")
+    review_pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="review")
     jobs: _Registry[JobOut] = _Registry()
     documents: _Registry[DocumentOut] = _Registry()
 
@@ -259,5 +291,83 @@ def create_app(  # noqa: PLR0915 - one closure per route
             return SqlAnswerOut.of(sql.execute(request.question))
         except SqlRejectedError as error:
             raise HTTPException(422, f"{error.reason} (answer_id {error.answer_id})") from error
+
+    def _reviews() -> ReviewService:
+        if reviews is None:
+            raise HTTPException(503, "compliance reviews are not configured")
+        return reviews
+
+    @app.post("/v1/reviews", status_code=202, responses=REVIEW_ERRORS, tags=["reviews"])
+    def start_review(request: ReviewRequest) -> ReviewOut:
+        """Start a compliance review by the agents. It runs in the background and may pause for a
+        human approval (`awaiting_approval`); poll `GET /v1/reviews/{id}`."""
+        service = _reviews()
+        limits = Limits(**request.limits.model_dump()) if request.limits else None
+        record = service.create(
+            request.question, requester=request.requester, limits=limits, mode=request.mode
+        )
+        review_pool.submit(service.run, record.id)
+        return ReviewOut.of(record)
+
+    @app.get("/v1/reviews/{review_id}", responses=REVIEW_ERRORS, tags=["reviews"])
+    def read_review(review_id: str) -> ReviewOut:
+        """Status, answer, the tool trail (agent, tool, arguments, outcome) and the approvals."""
+        try:
+            return ReviewOut.of(_reviews().get(review_id))
+        except UnknownReview as error:
+            raise HTTPException(404, f"no review {review_id}") from error
+
+    @app.post("/v1/reviews/{review_id}/cancel", responses=REVIEW_ERRORS, tags=["reviews"])
+    def cancel_review(review_id: str) -> ReviewOut:
+        try:
+            return ReviewOut.of(_reviews().cancel(review_id))
+        except UnknownReview as error:
+            raise HTTPException(404, f"no review {review_id}") from error
+
+    @app.get("/v1/approvals", responses=REVIEW_ERRORS, tags=["reviews"])
+    def pending_approvals() -> list[ApprovalOut]:
+        """What the agents want to do and wait for a human to allow."""
+        return [ApprovalOut.of(a) for a in _reviews().pending_approvals()]
+
+    @app.post(
+        "/v1/approvals/{approval_id}/decision",
+        status_code=202,
+        responses=REVIEW_ERRORS,
+        tags=["reviews"],
+    )
+    def decide(approval_id: str, request: DecisionRequest) -> ReviewOut:
+        """Approve or deny once. The review resumes in the background; a second decision is a 409.
+        `decided_by` is audited as given: production authentication is out of scope."""
+        service = _reviews()
+        try:
+            review_id, decision = service.claim(
+                approval_id, approved=request.decision == "approve", decided_by=request.decided_by,
+                note=request.note,
+            )  # fmt: skip
+        except UnknownApproval as error:
+            raise HTTPException(404, f"no approval {approval_id}") from error
+        except ApprovalAlreadyDecided as error:
+            raise HTTPException(409, str(error)) from error
+        review_pool.submit(service.resume, review_id, decision)
+        return ReviewOut.of(service.get(review_id))
+
+    @app.post("/v1/webhooks/legacy", status_code=202, responses=WEBHOOK_ERRORS, tags=["events"])
+    async def legacy_webhook(request: Request) -> WebhookAccepted:
+        """Events pushed by the legacy system, HMAC-signed (`X-Legacy-Signature: sha256=...`)."""
+        if events is None or webhook_secret is None:
+            raise HTTPException(503, "legacy webhooks are not configured")
+        body = await request.body()
+        if not verify_webhook_signature(
+            webhook_secret, body, request.headers.get("x-legacy-signature", "")
+        ):
+            raise HTTPException(401, "invalid signature")
+        try:
+            payload = json.loads(body)
+            event_type = str(payload["type"])
+            detail = {k: v for k, v in payload.items() if k != "type"}
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise HTTPException(400, "the event must be a JSON object with a type") from error
+        events.publish(event_type, detail)
+        return WebhookAccepted()
 
     return app

@@ -1,12 +1,14 @@
 .DEFAULT_GOAL := help
-.PHONY: help install install-local doctor models up down migrate lint format typecheck arch test coverage coverage-strict infra check demo-ingest eval-local api web web-check eval-answers e2e openapi eval-security demo-security retention
+.PHONY: help install install-local doctor models up down migrate lint format typecheck arch test coverage coverage-strict infra check demo-ingest eval-local api web web-check eval-answers e2e openapi eval-security demo-security retention legacy-mock mcp-docs mcp-tools demo-agents
 
 UV ?= uv
 WEB := apps/web
 CDK_VERSION := 2.1149.0
 CHECKOV_VERSION := 3.4.14
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo docker-compose)
-MODELS := qwen3.5:4b gpt-oss:20b qwen3-embedding:0.6b qwen3-vl:4b mxbai-embed-large:latest
+MODELS := qwen3.5:4b gpt-oss:20b qwen3-embedding:0.6b qwen3-vl:4b mxbai-embed-large:latest granite4:3b
+# The development password of the reader role exists only when ENV is explicitly local.
+export ENV ?= local
 export DATABASE_URL ?= postgresql://genai:local-dev-only@127.0.0.1:5432/genai
 
 help: ## List targets
@@ -100,3 +102,16 @@ retention: migrate ## Purge conversations and audit events older than policies/g
 
 openapi: ## Regenerate docs/openapi.json from the app
 	UPDATE_OPENAPI=1 $(UV) run pytest -q --no-cov tests/test_rag_units.py -k openapi
+
+legacy-mock: ## Slow, flaky legacy ticket system (mock) on :8200
+	$(UV) run python -m genai_platform.composition.agents legacy-mock
+
+mcp-docs: migrate ## docs-search MCP server (stateless streamable HTTP) on :8101; needs demo-ingest
+	$(UV) run python -m genai_platform.composition.agents docs-search
+
+mcp-tools: migrate ## enterprise-tools MCP server (compliance database, create_ticket) on :8102
+	$(UV) run python -m genai_platform.composition.agents enterprise-tools
+
+ATTEMPTS ?= 3
+demo-agents: migrate ## Compliance review with the real model, approve and deny paths; evals/reports/slice-04/
+	$(UV) run python -m genai_platform.composition.agents demo --attempts $(ATTEMPTS)

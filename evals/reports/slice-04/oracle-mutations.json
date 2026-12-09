@@ -1,0 +1,385 @@
+{
+  "date": "2026-12-09",
+  "results": [
+    {
+      "name": "sql: function allowlist off",
+      "file": "src/genai_platform/domain/sql.py",
+      "old": "if name not in _NOT_CALLS and name not in SAFE_FUNCTIONS:",
+      "new": "if False:",
+      "tests": "tests/oracle/test_sql_session_state.py -k functions_that_change",
+      "web": false,
+      "result": "red",
+      "detail": "13 failed, 2 passed, 11 deselected in 0.33s"
+    },
+    {
+      "name": "sql: connection not reset",
+      "file": "src/genai_platform/infrastructure/local/sql.py",
+      "old": "        db.run(\"DISCARD ALL\")",
+      "new": "        pass",
+      "tests": "tests/oracle/test_sql_session_state.py -k 'comes_back_clean or advisory_locks'",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 24 deselected in 0.56s"
+    },
+    {
+      "name": "env: unset ENV counts as local (executor)",
+      "file": "src/genai_platform/infrastructure/local/sql.py",
+      "old": "os.environ.get(\"ENV\") != \"local\"",
+      "new": "False",
+      "tests": "tests/oracle/test_sql_session_state.py -k default_reader_password",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 25 deselected in 0.21s"
+    },
+    {
+      "name": "env: unset ENV counts as local (migration)",
+      "file": "db/migrations/versions/0003_governance.py",
+      "old": "os.environ.get(\"ENV\") != \"local\"",
+      "new": "False",
+      "tests": "tests/oracle/test_sql_session_state.py -k migration_refuses",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 25 deselected in 0.38s"
+    },
+    {
+      "name": "mcp: create_ticket ignores the approval token",
+      "file": "src/genai_platform/presentation/mcp/enterprise_tools.py",
+      "old": "if not verify_approval_token(approval_secret, approval_token, \"create_ticket\", arguments):",
+      "new": "if False:",
+      "tests": "tests/oracle/test_mcp_protocol.py -k 'refuses_to_run or covers_exactly'",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 7 deselected in 16.59s"
+    },
+    {
+      "name": "mcp: docs-search not stateless",
+      "file": "src/genai_platform/presentation/mcp/__init__.py",
+      "old": "stateless_http=True",
+      "new": "stateless_http=False",
+      "tests": "tests/test_mcp_stateless.py",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 1 passed in 12.28s"
+    },
+    {
+      "name": "gate: input guardrail off",
+      "file": "src/genai_platform/application/agents.py",
+      "old": "                if not checked.allowed:\n                    return self._blocked(",
+      "new": "                if False:\n                    return self._blocked(",
+      "tests": "tests/oracle/test_agent_logic.py -k 'injection_in_the_arguments' tests/oracle/test_agent_runtime.py -k injected_tool_call",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 49 deselected in 15.13s"
+    },
+    {
+      "name": "gate: tool output guardrail off",
+      "file": "src/genai_platform/application/agents.py",
+      "old": "if ok and tool not in self._internal:",
+      "new": "if False:",
+      "tests": "tests/oracle/test_agent_logic.py -k poisoned_tool_result",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 28 deselected in 13.30s"
+    },
+    {
+      "name": "gate: model-supplied approval token kept",
+      "file": "src/genai_platform/application/agents.py",
+      "old": "            if key == APPROVAL_FIELD:\n                continue  # a model cannot present its own approval\n",
+      "new": "",
+      "tests": "tests/oracle/test_agent_runtime.py -k forged",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 20 deselected in 15.20s"
+    },
+    {
+      "name": "search: RBAC off",
+      "file": "src/genai_platform/application/agents.py",
+      "old": "if not self._access.allows(role, domain):",
+      "new": "if False:",
+      "tests": "tests/oracle/test_agent_logic.py -k 'only_what_the_role' tests/oracle/test_mcp_protocol.py -k filtered_by_role",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 37 deselected in 14.71s"
+    },
+    {
+      "name": "ensemble: tie goes to the least severe",
+      "file": "src/genai_platform/domain/agents.py",
+      "old": "key=_SEVERITY.__getitem__",
+      "new": "key=lambda lb: -_SEVERITY[lb]",
+      "tests": "tests/oracle/test_agent_logic.py -k tie",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 28 deselected in 10.61s"
+    },
+    {
+      "name": "chain: no conditional branch",
+      "file": "src/genai_platform/application/agents.py",
+      "old": "lambda _out: branch",
+      "new": "lambda _out: \"ticket\"",
+      "tests": "tests/oracle/test_agent_logic.py -k deviates",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 1 passed, 26 deselected in 13.49s"
+    },
+    {
+      "name": "runtime: no human pause",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "answer = event.interrupt(\"approval\", reason=reason)",
+      "new": "answer = {\"approved\": True}",
+      "tests": "tests/oracle/test_agent_runtime.py -k 'expected_tools or contract_approval'",
+      "web": false,
+      "result": "red",
+      "detail": "3 failed, 18 deselected in 17.09s"
+    },
+    {
+      "name": "runtime: a denial does not end the run",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "            run.signal.set()  # a denial ends",
+      "new": "            pass  # a denial ends",
+      "tests": "tests/oracle/test_agent_runtime.py -k denying",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 20 deselected in 15.51s"
+    },
+    {
+      "name": "limit: turns ignored",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "\"turns\": limits.turns",
+      "new": "\"turns\": 10**6",
+      "tests": "tests/oracle/test_agent_runtime.py -k turn_limit",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 20 deselected in 22.90s"
+    },
+    {
+      "name": "limit: tokens ignored",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "\"total_tokens\": limits.total_tokens",
+      "new": "\"total_tokens\": 10**9",
+      "tests": "tests/oracle/test_agent_runtime.py -k token_limit",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 20 deselected in 15.07s"
+    },
+    {
+      "name": "limit: timer never starts",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "                timer.start()",
+      "new": "                pass",
+      "tests": "tests/oracle/test_agent_runtime.py -k time_limit_stops_a_run",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 20 deselected in 16.13s"
+    },
+    {
+      "name": "limit: graph node limit ignored",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "builder.set_max_node_executions(limits.nodes)",
+      "new": "pass",
+      "tests": "tests/oracle/test_agent_runtime.py -k node_limit",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 20 deselected in 15.18s"
+    },
+    {
+      "name": "limit: graph time limit ignored",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "builder.set_execution_timeout(limits.timeout_seconds)",
+      "new": "pass",
+      "tests": "tests/oracle/test_agent_runtime.py -k time_limit_stops_the_graph",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 20 deselected in 15.50s"
+    },
+    {
+      "name": "limit: swarm handoff limit ignored",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "max_handoffs=limits.handoffs",
+      "new": "max_handoffs=10**6",
+      "tests": "tests/oracle/test_agent_runtime.py -k handoff_limit",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 20 deselected in 14.82s"
+    },
+    {
+      "name": "cancel: agents are not cancelled",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "        run.signal.set()\n        for agent in list(run.agents.values()):\n            agent.cancel()\n        if not run.executing",
+      "new": "        if not run.executing",
+      "tests": "tests/test_agent_cancel.py",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed in 27.65s"
+    },
+    {
+      "name": "graph: the writer always runs",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "is not Label.COMPLIANT",
+      "new": "is not None",
+      "tests": "tests/oracle/test_agent_runtime.py -k graph_runs_the_pipeline",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 20 deselected in 16.02s"
+    },
+    {
+      "name": "memory: no session manager",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "extra[\"session_manager\"] = self._sessions(task.session_id)",
+      "new": "pass",
+      "tests": "tests/oracle/test_agent_runtime.py -k session_remembers",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 20 deselected in 14.81s"
+    },
+    {
+      "name": "legacy: no idempotency key",
+      "file": "src/genai_platform/infrastructure/legacy.py",
+      "old": "\"Idempotency-Key\": idempotency_key",
+      "new": "\"X-Unused\": idempotency_key",
+      "tests": "tests/oracle/test_legacy_integration.py -k 'never_duplicates or exactly_once or once_per'",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 8 deselected in 13.30s"
+    },
+    {
+      "name": "legacy: no retry",
+      "file": "src/genai_platform/infrastructure/legacy.py",
+      "old": "for attempt in range(1, self._attempts + 1):",
+      "new": "for attempt in range(1, 2):",
+      "tests": "tests/oracle/test_legacy_integration.py -k 'transient or recovers'",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 8 deselected in 11.93s"
+    },
+    {
+      "name": "reviews: an approval can be decided twice",
+      "file": "src/genai_platform/application/reviews.py",
+      "old": "if approval.status != \"pending\":",
+      "new": "if False:",
+      "tests": "tests/oracle/test_agent_logic.py -k decided_exactly_once",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 28 deselected in 10.52s"
+    },
+    {
+      "name": "api: webhook signature not checked",
+      "file": "src/genai_platform/presentation/api/app.py",
+      "old": "        if not verify_webhook_signature(",
+      "new": "        if False and not verify_webhook_signature(",
+      "tests": "tests/oracle/test_reviews_api.py -k webhooks_need",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 7 deselected in 10.67s"
+    },
+    {
+      "name": "cancel: a review cancelled before it began still runs (service)",
+      "file": "src/genai_platform/application/reviews.py",
+      "old": "        if review.status is RunStatus.CANCELLED:\n            return review  # cancelled before it began: nothing may run\n",
+      "new": "",
+      "tests": "tests/test_cancel_before_start.py -k service_does_not_run",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 2 deselected in 10.38s"
+    },
+    {
+      "name": "cancel: a run cancelled before start still executes (runtime)",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "self._precancelled.add(run_id)  # not started yet: start() will refuse it",
+      "new": "pass",
+      "tests": "tests/test_cancel_before_start.py",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 2 passed in 15.34s"
+    },
+    {
+      "name": "secrets: an unset ENV yields the development secret",
+      "file": "src/genai_platform/composition/agents.py",
+      "old": "if env != \"local\" or os.environ.get(\"ENV\") != \"local\":",
+      "new": "if env != \"local\":",
+      "tests": "tests/test_secrets_need_explicit_env.py",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 1 passed in 11.23s"
+    },
+    {
+      "name": "gate: short values skip the PII mask",
+      "file": "src/genai_platform/application/agents.py",
+      "old": "clean[key] = self._guard.redact(value)  # too short to carry an instruction, not PII",
+      "new": "clean[key] = value",
+      "tests": "tests/test_gate_short_values.py",
+      "web": false,
+      "result": "red",
+      "detail": "3 failed, 1 passed in 13.37s"
+    },
+    {
+      "name": "api: limits a mode ignores are accepted",
+      "file": "src/genai_platform/presentation/api/schemas.py",
+      "old": "unused = self.limits.model_fields_set - ENFORCED[self.mode]",
+      "new": "unused: set[str] = set()",
+      "tests": "tests/test_review_limits_api.py",
+      "web": false,
+      "result": "red",
+      "detail": "7 failed, 4 passed in 10.77s"
+    },
+    {
+      "name": "sql: comma joins accepted",
+      "file": "src/genai_platform/domain/sql.py",
+      "old": "    if _has_comma_join(scan):",
+      "new": "    if False:",
+      "tests": "tests/test_sql_comma_join.py",
+      "web": false,
+      "result": "red",
+      "detail": "5 failed, 5 passed in 0.16s"
+    },
+    {
+      "name": "aws: every S3 session shares one id",
+      "file": "src/genai_platform/infrastructure/aws/agents.py",
+      "old": "session_id=session_id, bucket=bucket",
+      "new": "session_id=\"shared\", bucket=bucket",
+      "tests": "tests/test_s3_sessions.py",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed in 15.37s"
+    },
+    {
+      "name": "web: no focus move after a decision",
+      "file": "apps/web/src/components/Reviews.tsx",
+      "old": "if (focusStatus > 0) statusEl.current?.focus()",
+      "new": "if (false) statusEl.current?.focus()",
+      "tests": "ReviewsA11y",
+      "web": true,
+      "result": "red",
+      "detail": "Tests  1 failed | 3 passed (4)"
+    },
+    {
+      "name": "web: buttons never named per request",
+      "file": "apps/web/src/components/Reviews.tsx",
+      "old": "many={waiting.length > 1}",
+      "new": "many={false}",
+      "tests": "ReviewsA11y",
+      "web": true,
+      "result": "red",
+      "detail": "Tests  1 failed | 3 passed (4)"
+    },
+    {
+      "name": "web: no polling while awaiting approval",
+      "file": "apps/web/src/components/Reviews.tsx",
+      "old": "if (!id || (status !== 'running' && status !== 'awaiting_approval')) return",
+      "new": "if (!id || status !== 'running') return",
+      "tests": "ReviewsA11y",
+      "web": true,
+      "result": "red",
+      "detail": "Tests  1 failed | 3 passed (4)"
+    },
+    {
+      "name": "web: the approver name is optional",
+      "file": "apps/web/src/components/Reviews.tsx",
+      "old": "    if (!name.trim()) {",
+      "new": "    if (false) {",
+      "tests": "Reviews",
+      "web": true,
+      "result": "red",
+      "detail": "Tests  1 failed | 8 passed (9)"
+    }
+  ]
+}

@@ -29,6 +29,16 @@ def _rows(name: str) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
+def reader_password() -> str:
+    """READER_DB_PASSWORD; the development default only when ENV is explicitly local."""
+    password = os.environ.get("READER_DB_PASSWORD")
+    if password:
+        return password
+    if os.environ.get("ENV") != "local":
+        raise RuntimeError("READER_DB_PASSWORD must be set unless ENV is explicitly local")
+    return "local-reader-only"  # development default
+
+
 def upgrade() -> None:
     op.execute("""
         CREATE TABLE audit_events (
@@ -76,12 +86,7 @@ def upgrade() -> None:
             ),
             row,
         )
-    password = os.environ.get("READER_DB_PASSWORD")
-    if not password:
-        if os.environ.get("ENV", "local") != "local":
-            raise RuntimeError("READER_DB_PASSWORD must be set when ENV is not local")
-        password = "local-reader-only"  # noqa: S105 - development default, local mode only
-    password = password.replace("'", "''")
+    password = reader_password().replace("'", "''")
     op.execute(f"""
         DO $$ BEGIN
           IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'genai_reader') THEN

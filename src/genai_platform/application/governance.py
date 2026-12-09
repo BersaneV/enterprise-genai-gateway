@@ -3,8 +3,6 @@ retention job."""
 
 from __future__ import annotations
 
-import json
-import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -20,6 +18,7 @@ from genai_platform.application.ports import (
     SqlExecutor,
     SqlPermissionError,
 )
+from genai_platform.application.structured import parse_json_object
 from genai_platform.domain.answers import Message
 from genai_platform.domain.governance import AuditEvent
 from genai_platform.domain.sql import UnsafeSqlError, check_select
@@ -46,14 +45,6 @@ class SqlRejectedError(ValueError):
     def __init__(self, reason: str, answer_id: str) -> None:
         super().__init__(reason)
         self.reason, self.answer_id = reason, answer_id
-
-
-def _json(raw: str) -> object:
-    match = re.search(r"\{.*\}", raw, re.DOTALL)
-    try:
-        return json.loads(match.group(0)) if match else raw
-    except json.JSONDecodeError:
-        return raw
 
 
 class AnswerWithSql:
@@ -84,7 +75,7 @@ class AnswerWithSql:
         raw = self._llm.complete(
             [Message("user", prompt)], system=template.system, max_tokens=256
         ).text
-        payload = _json(raw)
+        payload = parse_json_object(raw)
         if errors := self._guard.validate(payload, SQL_SCHEMA):
             self._reject(answer_id, checked.text, f"model output breaks the schema: {errors[0]}")
         assert isinstance(payload, dict)  # noqa: S101 - guaranteed by the schema
