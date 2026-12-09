@@ -21,10 +21,9 @@ from genai_platform.domain.agents import RunStatus
 
 REPORTS = Path(__file__).resolve().parents[4] / "evals" / "reports" / "slice-04"
 QUESTION = (
-    "Review the password standard against NIST control AC-7 (unsuccessful logon attempts). AC-7 "
-    "requires a limit on consecutive invalid logon attempts during a defined time period and an "
-    "automatic response. If the standard leaves something undefined or non-compliant, propose a "
-    "ticket to fix it."
+    "Our security baseline requires locking an account after at most 3 consecutive failed logon "
+    "attempts (NIST AC-7, with the organization-defined number set to 3). Check the password "
+    "standard against it. If it does not meet the baseline, propose a ticket to fix it."
 )
 Stack = Callable[
     [], AbstractContextManager[tuple[ReviewService, Callable[[], list[dict[str, Any]]], str]]

@@ -36,6 +36,9 @@ from genai_platform.domain.documents import SearchHit
 from genai_platform.domain.governance import AuditEvent
 
 SEARCH_SUBJECT = "search"
+# Reasoning models spend a few hundred tokens thinking before the JSON; a tight cap truncates them.
+VOTE_TOKENS = 1024
+CHAIN_TOKENS = 1024
 CLASSIFY_PROMPT = "compliance-classify"
 CLASSIFY_SCHEMA: Mapping[str, Any] = {
     "type": "object",
@@ -154,7 +157,9 @@ class ClassifyCompliance:
 
     def _vote(self, name: str, llm: LLMProvider, system: str, prompt: str) -> Vote:
         try:
-            raw = llm.complete([Message("user", prompt)], system=system, max_tokens=300).text
+            raw = llm.complete(
+                [Message("user", prompt)], system=system, max_tokens=VOTE_TOKENS
+            ).text
         except LLMError as error:
             return Vote(name, None, rationale=f"model failed: {error}")
         payload = parse_json_object(raw)
@@ -213,7 +218,9 @@ class PromptChain:
             step = self._steps[current]
             template = self._prompts.get(step.prompt)
             raw = self._llm.complete(
-                [Message("user", template.render(**values))], system=template.system, max_tokens=400
+                [Message("user", template.render(**values))],
+                system=template.system,
+                max_tokens=CHAIN_TOKENS,
             ).text
             payload = parse_json_object(raw)
             if errors := self._guard.validate(payload, step.schema):
