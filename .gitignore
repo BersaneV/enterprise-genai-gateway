@@ -13,3 +13,4 @@ cdk.out/
 .env
 .planning/
 .DS_Store
+.local/
