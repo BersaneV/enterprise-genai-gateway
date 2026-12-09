@@ -10,6 +10,7 @@ import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
+from dataclasses import replace
 from typing import Any
 
 from genai_platform.application.ports import (
@@ -74,12 +75,18 @@ class ModelGateway:
 
     # --- before the call ------------------------------------------------------------------------
 
-    def open(self, principal: Principal, text: str, *, model: str | None = None) -> RoutedCall:
+    def open(
+        self, principal: Principal, text: str, *, model: str | None = None, fallback: bool = True
+    ) -> RoutedCall:
         """Admit one request: RBAC, rate limit, token quota, then the route. Raises
-        AccessDeniedError (403), RateLimitedError / QuotaExceededError (429), UnknownModelError."""
+        AccessDeniedError (403), RateLimitedError / QuotaExceededError (429), UnknownModelError.
+        `fallback=False` pins the call to the chosen model (a benchmark must not be answered by
+        another one)."""
         catalog = self._catalog.current()
         allowed = catalog.allowed(principal.roles)
         route = self._route(catalog, principal, text, model, allowed)
+        if not fallback:
+            route = replace(route, cascade=())
         self._spend_request(catalog, principal)
         self._check_tokens(catalog, principal)
         return RoutedCall(self, catalog, principal, route)

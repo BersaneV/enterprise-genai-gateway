@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install install-local doctor models up down migrate lint format typecheck arch test coverage coverage-strict infra check demo-ingest eval-local api web web-check eval-answers e2e openapi eval-security demo-security retention legacy-mock mcp-docs mcp-tools demo-agents
+.PHONY: help install install-local doctor models up down migrate lint format typecheck arch test coverage coverage-strict infra check demo-ingest eval-local api web web-check eval-answers e2e openapi eval-security demo-security retention legacy-mock mcp-docs mcp-tools demo-agents bench demo-gateway
 
 UV ?= uv
 WEB := apps/web
@@ -115,3 +115,10 @@ mcp-tools: migrate ## enterprise-tools MCP server (compliance database, create_t
 ATTEMPTS ?= 3
 demo-agents: migrate ## Compliance review with the real model, approve and deny paths; evals/reports/slice-04/
 	$(UV) run python -m genai_platform.composition.agents demo --attempts $(ATTEMPTS)
+
+BENCH_ARGS ?=
+bench: migrate ## Quality x cost x latency per catalog model with the real models; evals/reports/slice-05a/bench.md
+	$(UV) run python -m genai_platform.composition.gateway bench evals/golden/slice-02.json $(BENCH_ARGS)
+
+demo-gateway: migrate ## Routing, RBAC, fallback, catalog reload and limits through the API with the real models; evals/reports/slice-05a/
+	$(UV) run python -m genai_platform.composition.gateway demo

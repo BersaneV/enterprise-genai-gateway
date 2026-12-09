@@ -36,8 +36,11 @@ from genai_platform.infrastructure.local.providers import OllamaProviders
 from genai_platform.infrastructure.local.quota import InMemoryQuotaStore
 
 ROOT = Path(__file__).resolve().parents[3]
-MODELS_FILE = Path(os.environ.get("MODELS_FILE", ROOT / "policies" / "models.yaml"))
-IDENTITY_FILE = Path(os.environ.get("IDENTITY_FILE", ROOT / "policies" / "identity.yaml"))
+
+
+def models_file() -> Path:
+    """The catalog file; read from the environment on each call so a demo can point at a copy."""
+    return Path(os.environ.get("MODELS_FILE", ROOT / "policies" / "models.yaml"))
 
 
 @dataclass(frozen=True)
@@ -55,7 +58,7 @@ def catalog_and_providers(env: str) -> tuple[ModelCatalog, ProviderRegistry]:
             os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
             timeout=float(os.environ.get("LLM_TIMEOUT_SECONDS", "120")),
         )
-        return FileModelCatalog(MODELS_FILE), providers
+        return FileModelCatalog(models_file()), providers
     # The gateway enforces its own deadline and retries, so botocore makes a single attempt.
     runtime = boto3.client("bedrock-runtime", config=Config(retries={"total_max_attempts": 1}))
     catalog = AppConfigCatalog(
@@ -106,5 +109,68 @@ def gateway_stack(env: str, audit: AuditLog) -> GatewayStack:
 
 
 def _dev_users() -> dict[str, list[str]]:
-    data = yaml.safe_load(IDENTITY_FILE.read_text(encoding="utf-8"))
+    data = yaml.safe_load(
+        Path(os.environ.get("IDENTITY_FILE", ROOT / "policies" / "identity.yaml")).read_text(
+            encoding="utf-8"
+        )
+    )
     return {name: [str(r) for r in roles] for name, roles in (data.get("users") or {}).items()}
+
+
+# --- commands: bench and demo (real Ollama, real index; see the Makefile) ---
+
+
+def main(argv: list[str]) -> int:
+    import shutil  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+
+    from fastapi.testclient import TestClient  # noqa: PLC0415
+
+    from genai_platform.application.benchmark import RunBenchmark  # noqa: PLC0415
+    from genai_platform.composition import api  # noqa: PLC0415
+    from genai_platform.composition.ingestion import build  # noqa: PLC0415
+    from genai_platform.domain.identity import Principal  # noqa: PLC0415
+    from genai_platform.presentation.cli.gateway import (  # noqa: PLC0415
+        BenchSetup,
+        bench_main,
+        demo_main,
+    )
+    from genai_platform.presentation.cli.ingestion import load_golden  # noqa: PLC0415
+
+    if not argv or argv[0] not in {"bench", "demo"}:
+        print(
+            "usage: python -m genai_platform.composition.gateway "
+            "{bench GOLDEN [--models a,b] [--limit N] | demo}"
+        )
+        return 2
+    env = os.environ.get("ENV", "local")
+    if env != "local" or os.environ.get("ENV") != "local":
+        raise SystemExit("bench and demo run models on this machine: set ENV=local")
+    if argv[0] == "demo":
+        scratch = Path(tempfile.mkdtemp(prefix="gateway-demo-"))
+        copy = scratch / "models.yaml"
+        shutil.copy(models_file(), copy)
+        os.environ["MODELS_FILE"] = str(
+            copy
+        )  # the API reloads this copy; the policy file is not touched
+        client = TestClient(api.create())
+        return demo_main(client, copy)
+    adapters = build(env, Path(os.environ.get("CORPUS_DIR", "data/corpus")))
+    s = api._build(env, adapters, os.environ.get("ANSWER_COLLECTION", api.DEFAULT_COLLECTION))
+    catalog, providers = catalog_and_providers(env)
+    metrics = InMemoryMetrics(window=1000)
+    clock = SystemClock()
+    gateway = ModelGateway(catalog=catalog, providers=providers, quota=InMemoryQuotaStore(),
+                           metrics=metrics, clock=clock, audit=s.audit)  # fmt: skip
+    # every model, no limits: the bench is a measurement, run by someone who may use them all
+    everyone = Principal("bench", frozenset({"compliance-analyst"}))
+    run = RunBenchmark(answers=s.answers, gateway=gateway, metrics=metrics, catalog=catalog,
+                       clock=clock, principal=everyone)  # fmt: skip
+    threshold = catalog.current().routing.complexity_threshold
+    return bench_main(argv[1:], BenchSetup(run, threshold, load_golden))
+
+
+if __name__ == "__main__":
+    import sys
+
+    raise SystemExit(main(sys.argv[1:]))
