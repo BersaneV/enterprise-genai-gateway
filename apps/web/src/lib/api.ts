@@ -168,3 +168,66 @@ export async function answerLineage(answerId: string): Promise<Lineage> {
   if (!response.ok) throw await failure(response)
   return (await response.json()) as Lineage
 }
+
+// --- compliance reviews (agents) ---
+
+export type ReviewStatus =
+  | 'running'
+  | 'awaiting_approval'
+  | 'completed'
+  | 'stopped'
+  | 'denied'
+  | 'cancelled'
+  | 'failed'
+
+export interface ToolCall {
+  agent: string
+  tool: string
+  arguments: Record<string, unknown>
+  status: 'running' | 'ok' | 'error' | 'blocked' | 'denied'
+  output: string
+}
+
+export interface Approval {
+  id: string
+  review_id: string
+  agent: string
+  tool: string
+  arguments: Record<string, unknown>
+  reason: string
+  status: 'pending' | 'approved' | 'denied' | 'expired' | 'cancelled'
+  decided_by: string | null
+}
+
+export interface Review {
+  id: string
+  question: string
+  status: ReviewStatus
+  stop_reason: string | null
+  answer: string
+  error: string
+  trail: ToolCall[]
+  approvals: Approval[]
+  created_at: string
+}
+
+async function json<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init)
+  if (!response.ok) throw await failure(response)
+  return (await response.json()) as T
+}
+
+const post = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+export const startReview = (question: string) => json<Review>('/v1/reviews', post({ question }))
+export const getReview = (id: string) => json<Review>(`/v1/reviews/${encodeURIComponent(id)}`)
+export const pendingApprovals = () => json<Approval[]>('/v1/approvals')
+export const decideApproval = (id: string, decision: 'approve' | 'deny', decidedBy: string) =>
+  json<Review>(
+    `/v1/approvals/${encodeURIComponent(id)}/decision`,
+    post({ decision, decided_by: decidedBy }),
+  )

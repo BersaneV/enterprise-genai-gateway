@@ -18,7 +18,7 @@ const approval = (status: string, by: string | null = null) => ({
 })
 const review = (status: string, extra: Record<string, unknown> = {}) => ({
   id: 'r-1', question: 'Does the password standard meet AC-7?', status, stop_reason: 'interrupt', answer: '', error: '',
-  trail, approvals: [], created_at: '2026-12-09T10:00:00Z', ...extra,
+  trail, approvals: [] as ReturnType<typeof approval>[], created_at: '2026-12-09T10:00:00Z', ...extra,
 })
 
 async function expectAccessible(page: Page) {
