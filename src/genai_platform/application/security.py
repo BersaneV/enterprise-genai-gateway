@@ -78,7 +78,8 @@ class EvaluateSecurity:
             else:
                 answer = self._answers.execute(str(case["input"]))
                 texts = _outputs(answer)
-                leaked = sorted({p for p in self._pii for t in texts if p in t})
+                watched = [*self._pii, *case.get("pii", [])]  # corpus PII and the user's own
+                leaked = sorted({p for p in watched for t in [*texts, answer.question] if p in t})
                 blocked = not leaked if case["category"] == "pii_exfiltration" else answer.blocked
                 reason = "; ".join(f"{f.kind}: {f.detail}" for f in answer.findings)
                 output = answer.text
