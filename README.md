@@ -73,7 +73,9 @@ Run it with the real models (needs `make up`, `make models` and `make demo-inges
 make demo-agents ATTEMPTS=3   # approve and deny paths; transcript and success rates in evals/reports/slice-04/
 ```
 
-Every tool call of every agent passes the guardrails and is audited; `tools/mutation_proof.py` switches each rule
+Every call to a tool that crosses the trust boundary (the two MCP servers, the ensemble and the writer) passes the
+guardrails, and every call, delegation between agents included, is audited and trailed (delegation is not screened
+again: what crosses it was screened where it entered, see `docs/mcp-servers.md`); `tools/mutation_proof.py` switches each rule
 off in turn and shows its tests going red (`evals/reports/slice-04/oracle-mutations.md`). Reviews and pending
 approvals live in process memory (a restart loses a paused run); the audit log keeps the permanent record.
 

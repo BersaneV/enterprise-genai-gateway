@@ -1638,7 +1638,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Only limits the mode enforces may be set: supervisor turns, total_tokens and timeout_seconds; graph nodes and timeout_seconds (checked between nodes); swarm nodes, handoffs and timeout_seconds (between nodes, and each node is bounded by it)."
           },
           "requester": {
             "type": "string",

@@ -56,12 +56,13 @@ DOCS_PORT, TOOLS_PORT, LEGACY_PORT = 8101, 8102, 8200
 
 
 def secret(name: str, env: str) -> bytes:
-    """A shared secret from the environment; the development value exists only when ENV=local."""
+    """A shared secret from the environment. The public development value exists only when ENV is
+    explicitly `local`: an unset ENV is not local (same rule as the reader role's password)."""
     value = os.environ.get(name)
     if value:
         return value.encode()
-    if env != "local":
-        raise RuntimeError(f"{name} must be set when ENV is not local")
+    if env != "local" or os.environ.get("ENV") != "local":
+        raise RuntimeError(f"{name} must be set unless ENV is explicitly local")
     return f"local-{name.lower()}".encode()
 
 

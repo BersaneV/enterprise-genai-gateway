@@ -6,7 +6,14 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from genai_platform.application.governance import SqlAnswer
 from genai_platform.application.reviews import ApprovalRecord, ReviewRecord
@@ -227,6 +234,13 @@ class SqlAnswerOut(BaseModel):
 # --- compliance reviews ---
 
 
+ENFORCED = {
+    "supervisor": {"turns", "total_tokens", "timeout_seconds"},
+    "graph": {"nodes", "timeout_seconds"},
+    "swarm": {"nodes", "handoffs", "timeout_seconds"},
+}
+
+
 class LimitsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -242,8 +256,22 @@ class ReviewRequest(BaseModel):
 
     question: Question = Field(examples=["Does the password standard meet control AC-7?"])
     mode: Literal["supervisor", "graph", "swarm"] = "supervisor"
-    limits: LimitsIn | None = None
+    limits: LimitsIn | None = Field(
+        default=None,
+        description="Only limits the mode enforces may be set: supervisor turns, total_tokens and "
+        "timeout_seconds; graph nodes and timeout_seconds (checked between nodes); swarm nodes, "
+        "handoffs and timeout_seconds (between nodes, and each node is bounded by it).",
+    )
     requester: str = Field(default="", max_length=100)
+
+    @model_validator(mode="after")
+    def _only_enforced_limits(self) -> ReviewRequest:
+        if self.limits is None:
+            return self
+        unused = self.limits.model_fields_set - ENFORCED[self.mode]
+        if unused:
+            raise ValueError(f"limits {sorted(unused)} are not enforced in {self.mode} mode")
+        return self
 
 
 class DecisionRequest(BaseModel):

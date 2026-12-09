@@ -50,7 +50,7 @@ Skill descriptions are short paraphrases; the official wording is in the guide.
 
 | ID | Skill | Level | Slice | Status | Evidence |
 |---|---|---|---|---|---|
-| 2.1.1 | Agents with memory and state (Strands Agents, Agent Squad, MCP) | E | 4 | done | `src/genai_platform/infrastructure/strands_runtime.py` `src/genai_platform/infrastructure/local/agents.py` `src/genai_platform/infrastructure/aws/agents.py` `tests/oracle/test_agent_runtime.py` |
+| 2.1.1 | Agents with memory and state (Strands Agents, Agent Squad, MCP) | E | 4 | done | `src/genai_platform/infrastructure/strands_runtime.py` `src/genai_platform/infrastructure/local/agents.py` `src/genai_platform/infrastructure/aws/agents.py` `tests/oracle/test_agent_runtime.py` `tests/test_s3_sessions.py` |
 | 2.1.2 | Multi-step problem solving with ReAct | E | 4 | done | `src/genai_platform/infrastructure/strands_runtime.py` `tests/oracle/test_agent_runtime.py` `evals/reports/slice-04/demo-transcript.md` |
 | 2.1.3 | Safeguarded workflows: stopping conditions, timeouts, resource boundaries | E | 4 | done | `src/genai_platform/domain/agents.py` `src/genai_platform/infrastructure/strands_runtime.py` `tests/oracle/test_agent_runtime.py` `evals/reports/slice-04/oracle-mutations.md` |
 | 2.1.4 | Model coordination: specialized models, ensembles, aggregation | E | 4 | done | `src/genai_platform/domain/agents.py` `src/genai_platform/application/agents.py` `tests/oracle/test_agent_logic.py` |

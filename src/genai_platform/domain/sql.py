@@ -101,6 +101,35 @@ _NOT_CALLS = frozenset(
 _CALL = re.compile(r"((?:[A-Za-z_]\w*\s*\.\s*)*[A-Za-z_]\w*)\s*\(")
 _TABLE = re.compile(r"\b(?:from|join)\s+([A-Za-z_][\w.]*)", re.IGNORECASE)
 _CTE = re.compile(r"\b([A-Za-z_]\w*)\s+as\s*\(", re.IGNORECASE)
+# `extract(year from col)`, `trim(both ' ' from col)`: that FROM is syntax, not a table.
+_SYNTAX_FROM = re.compile(r"\b(extract|trim|substring)\s*\(([^()]*?)\bfrom\b", re.IGNORECASE)
+_FROM = re.compile(r"\bfrom\b", re.IGNORECASE)
+_CLAUSE_END = re.compile(
+    r"(where|group|order|having|limit|offset|union|intersect|except|fetch|window|for)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_comma_join(scan: str) -> bool:
+    """True when a FROM clause lists tables separated by commas (`FROM a, pg_class`): the allowlist
+    only sees the first name there, so every join must be an explicit JOIN."""
+    for found in _FROM.finditer(scan):
+        depth, i = 0, found.end()
+        while i < len(scan):
+            ch = scan[i]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                if depth == 0:
+                    break  # the end of the subquery this FROM belongs to
+                depth -= 1
+            elif depth == 0:
+                if ch == ",":
+                    return True
+                if not scan[i - 1].isalnum() and scan[i - 1] != "_" and _CLAUSE_END.match(scan, i):
+                    break
+            i += 1
+    return False
 
 
 class UnsafeSqlError(ValueError):
@@ -113,6 +142,7 @@ def check_select(sql: str, allowed_tables: Collection[str]) -> str:
     if not statement:
         raise UnsafeSqlError("empty statement")
     scan = re.sub(r"'(?:[^']|'')*'", "''", statement)  # literals may hold any word
+    scan = _SYNTAX_FROM.sub(r"\1(\2 +", scan)
     if ";" in scan:
         raise UnsafeSqlError("only one statement is allowed")
     if "--" in scan or "/*" in scan:
@@ -123,6 +153,8 @@ def check_select(sql: str, allowed_tables: Collection[str]) -> str:
         raise UnsafeSqlError("only SELECT queries are allowed")
     if match := _WRITE.search(scan):
         raise UnsafeSqlError(f"keyword {match.group(1).upper()} is not allowed")
+    if _has_comma_join(scan):
+        raise UnsafeSqlError("comma joins are not allowed: write an explicit JOIN")
     ctes = {c.lower() for c in _CTE.findall(scan)}
     tables = {t.lower().split(".")[-1] for t in _TABLE.findall(scan)} - ctes
     outside = sorted(tables - {t.lower() for t in allowed_tables})

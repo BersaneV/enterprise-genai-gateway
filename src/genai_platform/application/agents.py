@@ -317,7 +317,7 @@ class DraftFinding:
 # screened where it entered (tool results, the request), so these are audited and trailed only.
 INTERNAL_TOOLS = frozenset({"research", "analyze", "write_report", "handoff_to_agent"})
 _TRAIL_OUTPUT = 2000
-_SHORT = 12  # a value this short cannot carry an instruction; the classifier would only add noise
+_SHORT = 12  # shorter values skip the injection classifier (only noise there), never the PII mask
 
 
 @dataclass(frozen=True)
@@ -371,6 +371,8 @@ class ToolGate:
                 if not checked.allowed:
                     return self._blocked(run_id, agent, tool, clean, "tool_blocked", checked.reason)
                 clean[key] = checked.text
+            elif isinstance(value, str):
+                clean[key] = self._guard.redact(value)  # too short to carry an instruction, not PII
             else:
                 clean[key] = value
         if tool in self._approval:

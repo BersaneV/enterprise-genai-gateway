@@ -114,6 +114,8 @@ class ReviewService:
     def run(self, review_id: str) -> ReviewRecord:
         """Execute the review until it finishes, stops or pauses for an approval."""
         review = self.get(review_id)
+        if review.status is RunStatus.CANCELLED:
+            return review  # cancelled before it began: nothing may run
         self._audit.record(
             AuditEvent(
                 "review_started",

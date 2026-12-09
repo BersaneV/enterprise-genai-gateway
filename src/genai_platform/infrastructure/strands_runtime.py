@@ -187,6 +187,7 @@ class StrandsAgentRuntime:
         self._docs_url, self._tools_url, self._role = docs_url, tools_url, role
         self._prompts, self._sessions = prompts, sessions
         self._runs: dict[str, _Run] = {}
+        self._precancelled: set[str] = set()
         self._lock = threading.Lock()
 
     # --- the AgentRuntime port ---
@@ -194,6 +195,8 @@ class StrandsAgentRuntime:
     def start(self, task: ReviewTask) -> RunOutcome:
         if task.mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}, got {task.mode!r}")
+        if self._cancelled_early(task.run_id):
+            return self._early_cancel()
         screened = self._gate.screen_request(task.run_id, task.question)
         if screened.action == "block":
             error = f"blocked by the content policy: {screened.reason}"
@@ -201,8 +204,27 @@ class StrandsAgentRuntime:
         run = self._build(task)
         run.executing = True  # a cancel before the first model call must not close it from under us
         with self._lock:
-            self._runs[task.run_id] = run
+            early = task.run_id in self._precancelled  # cancelled while the agents were being built
+            self._precancelled.discard(task.run_id)
+            if not early:
+                self._runs[task.run_id] = run
+        if early:
+            _stop(run.clients)
+            return self._early_cancel()
         return self._invoke(run, str(screened.arguments["question"]))
+
+    def _cancelled_early(self, run_id: str) -> bool:
+        with self._lock:
+            if run_id in self._precancelled:
+                self._precancelled.discard(run_id)
+                return True
+        return False
+
+    @staticmethod
+    def _early_cancel() -> RunOutcome:
+        return RunOutcome(
+            RunStatus.CANCELLED, StopReason.CANCELLED, error="cancelled before it started"
+        )
 
     def resume(self, run_id: str, decisions: list[ApprovalDecision] | Any) -> RunOutcome:
         run = self._run(run_id)
@@ -230,8 +252,9 @@ class StrandsAgentRuntime:
     def cancel(self, run_id: str) -> None:
         with self._lock:
             run = self._runs.get(run_id)
-        if run is None:
-            return
+            if run is None:
+                self._precancelled.add(run_id)  # not started yet: start() will refuse it
+                return
         run.cancelled = True
         run.signal.set()
         for agent in list(run.agents.values()):

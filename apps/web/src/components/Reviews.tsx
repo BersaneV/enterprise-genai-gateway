@@ -13,6 +13,7 @@ import {
 import { cn } from '@/lib/utils'
 
 const POLL_MS = 1000
+const AWAITING_POLL_MS = 3000 // a person decides slowly; this still catches an expiry or a cancel
 
 const STATUS: Record<ReviewStatus, string> = {
   running: 'The agents are working',
@@ -39,11 +40,25 @@ function statusLine(review: Review): string {
   return base
 }
 
-function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (id: string, decision: 'approve' | 'deny', by: string) => Promise<void> }) {
+function show(value: unknown): string {
+  return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)
+}
+
+function ApprovalCard({
+  approval,
+  many,
+  onDecide,
+}: {
+  approval: Approval
+  many: boolean
+  onDecide: (id: string, decision: 'approve' | 'deny', by: string) => Promise<void>
+}) {
   const [name, setName] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const nameId = `approver-${approval.id}`
+  // With several cards the bare words "Approve" and "Deny" would not say which request they decide.
+  const label = (verb: string) => (many ? `${verb} ${approval.tool}: ${show(Object.values(approval.arguments)[0] ?? approval.id)}` : undefined)
 
   async function decide(decision: 'approve' | 'deny') {
     if (!name.trim()) {
@@ -70,7 +85,7 @@ function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (i
         {Object.entries(approval.arguments).map(([key, value]) => (
           <div key={key} className="contents">
             <dt className="text-muted-foreground">{key}</dt>
-            <dd className="min-w-0 font-serif break-words">{String(value)}</dd>
+            <dd className="min-w-0 font-serif break-words">{show(value)}</dd>
           </div>
         ))}
       </dl>
@@ -94,10 +109,10 @@ function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (i
         )}
       </div>
       <div className="mt-4 flex gap-2">
-        <Button disabled={busy} onClick={() => void decide('approve')}>
+        <Button disabled={busy} aria-label={label('Approve')} onClick={() => void decide('approve')}>
           Approve
         </Button>
-        <Button variant="outline" disabled={busy} onClick={() => void decide('deny')}>
+        <Button variant="outline" disabled={busy} aria-label={label('Deny')} onClick={() => void decide('deny')}>
           Deny
         </Button>
       </div>
@@ -112,6 +127,8 @@ export function Reviews() {
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const alive = useRef(true)
+  const statusEl = useRef<HTMLParagraphElement>(null)
+  const [focusStatus, setFocusStatus] = useState(0)
   const status = review?.status
   // Pending approvals of this review (fresh from its poll) and of any other review.
   const own = (review?.approvals ?? []).filter((a) => a.status === 'pending')
@@ -124,6 +141,10 @@ export function Reviews() {
     }
   }, [])
 
+  useEffect(() => {
+    if (focusStatus > 0) statusEl.current?.focus()
+  }, [focusStatus])
+
   const refreshPending = useCallback(async () => {
     try {
       const list = await pendingApprovals()
@@ -133,10 +154,10 @@ export function Reviews() {
     }
   }, [])
 
-  // Poll while the agents work. A review waiting for a human does not change until someone decides.
+  // Poll while the agents work, and slowly while a person is asked (an expiry or a cancel ends it).
   const id = review?.id
   useEffect(() => {
-    if (!id || status !== 'running') return
+    if (!id || (status !== 'running' && status !== 'awaiting_approval')) return
     const timer = window.setTimeout(async () => {
       try {
         const fresh = await getReview(id)
@@ -145,7 +166,7 @@ export function Reviews() {
       } catch (e) {
         if (alive.current) setError(e instanceof Error ? e.message : String(e))
       }
-    }, POLL_MS)
+    }, status === 'running' ? POLL_MS : AWAITING_POLL_MS)
     return () => window.clearTimeout(timer)
   }, [id, status, review, refreshPending])
 
@@ -170,6 +191,7 @@ export function Reviews() {
       const updated = await decideApproval(approvalId, decision, by)
       setReview(updated)
       setError(null)
+      setFocusStatus((n) => n + 1) // the card that held focus is gone: move it to the outcome
       await refreshPending()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -217,7 +239,7 @@ export function Reviews() {
             <h3 id="review-title" className="text-lg font-semibold">
               Review
             </h3>
-            <p role="status" className="text-sm font-medium">
+            <p ref={statusEl} tabIndex={-1} role="status" className="text-sm font-medium outline-none">
               {statusLine(review)}
             </p>
           </div>
@@ -251,7 +273,7 @@ export function Reviews() {
           </h3>
           <ul className="space-y-3">
             {waiting.map((a) => (
-              <ApprovalCard key={a.id} approval={a} onDecide={decide} />
+              <ApprovalCard key={a.id} approval={a} many={waiting.length > 1} onDecide={decide} />
             ))}
           </ul>
         </section>

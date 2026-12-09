@@ -75,3 +75,25 @@ test('the approval screen is accessible while waiting, after approving and after
   await page.screenshot({ path: `${SHOTS}/e2e-3-denied.png` })
   await expectAccessible(page)
 })
+
+test('two requests waiting: each button names its request, axe AA still passes', async ({ page }) => {
+  const second = { ...approval('pending'), id: 'ap-2', arguments: { ...TICKET, title: 'Audit log retention below policy' } }
+  const waiting = review('awaiting_approval', { approvals: [approval('pending'), second] })
+  await page.route('**/v1/**', async (route) => {
+    const url = route.request().url()
+    if (route.request().method() === 'POST' && url.endsWith('/v1/reviews')) return route.fulfill({ status: 202, json: waiting })
+    if (url.endsWith('/v1/approvals')) return route.fulfill({ json: waiting.approvals })
+    if (url.endsWith('/v1/reviews/r-1')) return route.fulfill({ json: waiting })
+    return route.fulfill({ status: 404, json: { detail: 'not simulated' } })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Compliance review' }).click()
+  await page.getByLabel('Review request').fill('Does the password standard meet AC-7?')
+  await page.getByRole('button', { name: 'Start review' }).click()
+  const pending = page.getByRole('region', { name: 'Pending approvals' })
+  await expect(pending.getByRole('button', { name: 'Approve create_ticket: Lockout threshold above AC-7' })).toBeVisible()
+  await expect(pending.getByRole('button', { name: 'Deny create_ticket: Audit log retention below policy' })).toBeVisible()
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `${SHOTS}/e2e-4-two-approvals.png` })
+  await expectAccessible(page)
+})
