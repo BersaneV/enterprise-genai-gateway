@@ -181,23 +181,27 @@ Admitted = Annotated[Admission, Depends(admit)]
 class StreamStart(NamedTuple):
     admission: Admission
     cid: str
-    first: AnswerEvent
+    first: AnswerEvent | None
     rest: Iterator[AnswerEvent]
+    failure: Exception | None = None  # anything but a refusal: reported inside the stream
 
 
 def start_stream(request: AskRequest, http: Request, admitted: Admitted) -> StreamStart:
     """Run the use case up to its first event (the plan) before the response starts: that is where
     retrieval, and with it the document RBAC, happens, so a refusal is a 403 like in the sync
-    route, not an `error` event inside a 200 stream."""
+    route, not an `error` event inside a 200 stream. Any other failure keeps ending the stream with
+    an `error` event, as before."""
     answers: AnswerQuestion = http.app.state.answers
     cid = request.conversation_id or _new_id()
     events = answers.stream(request.question, cid, request.max_tokens, admitted.caller)
     try:
         first = next(events)
-    except BaseException:
+    except AccessDeniedError:
         if admitted.call:
             admitted.call.close()
         raise
+    except Exception as error:
+        return StreamStart(admitted, cid, None, events, error)
     return StreamStart(admitted, cid, first, events)
 
 
@@ -333,6 +337,8 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
         a refusal (401, 403, 422, 429) is a status code, because it comes before the stream."""
         call, cid = started.admission.call, started.cid
         try:
+            if started.failure is not None:
+                raise started.failure
             for event in chain([started.first], started.rest):
                 match event:
                     case PlanEvent(plan):
