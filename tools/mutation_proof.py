@@ -120,7 +120,7 @@ MUTATIONS = [
     Mutation(
         "search: RBAC off",
         f"{SRC}/application/agents.py",
-        "if not self._access.allows(role, domain):",
+        "if not self._access.allows_any(role.split(\",\"), domain):",
         "if False:",
         f"{LOGIC} -k 'only_what_the_role' {MCP} -k filtered_by_role",
     ),
@@ -464,7 +464,7 @@ MUTATIONS = [
     Mutation(
         "rbac: the runtime stops sending its role to the tools server",
         f"{SRC}/infrastructure/strands_runtime.py",
-        "            MCPClient(url=self._tools_url, headers={ROLE_HEADER: self._role}),",
+        "            MCPClient(url=self._tools_url, headers={ROLE_HEADER: role}),",
         "            MCPClient(url=self._tools_url),",
         f"{GW}sql_rbac.py -k runtime_sends",
     ),
@@ -620,10 +620,10 @@ MUTATIONS = [
         f"{RF} -k 'releases or parallel'",
     ),
     Mutation(
-        "quota: usage is billed on top of the reservation instead of against it",
+        "quota: usage is not taken off the reservation it is billed against",
         f"{SRC}/application/gateway.py",
-        "        absorbed = min(tokens, call.reserved)",
-        "        absorbed = 0",
+        "        call.reserved -= absorbed",
+        "        pass",
         f"{RF} -k 'parallel or overrun'",
     ),
     Mutation(
