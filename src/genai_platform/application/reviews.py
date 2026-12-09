@@ -115,6 +115,7 @@ class ReviewService:
         """Execute the review until it finishes, stops or pauses for an approval."""
         review = self.get(review_id)
         if review.status is RunStatus.CANCELLED:
+            self._runtime.close(review_id)  # start() will never come: drop the runtime's marker
             return review  # cancelled before it began: nothing may run
         self._audit.record(
             AuditEvent(
@@ -139,7 +140,8 @@ class ReviewService:
 
     def cancel(self, review_id: str) -> ReviewRecord:
         review = self.get(review_id)
-        self._runtime.cancel(review_id)
+        if review.status in {RunStatus.RUNNING, RunStatus.AWAITING_APPROVAL}:
+            self._runtime.cancel(review_id)  # a finished review has no run to stop or to refuse
         with self._lock:
             approvals = tuple(
                 replace(a, status="cancelled") if a.status == "pending" else a
@@ -215,8 +217,11 @@ class ReviewService:
             outcome = work()
         except Exception as error:  # the review fails; the API must not
             with self._lock:
+                current = self._reviews[review_id]
+                if current.status is RunStatus.CANCELLED:
+                    return current  # a cancel that raced the failure stands
                 self._reviews[review_id] = replace(
-                    self._reviews[review_id], status=RunStatus.FAILED, stop_reason=StopReason.ERROR,
+                    current, status=RunStatus.FAILED, stop_reason=StopReason.ERROR,
                     error=f"{type(error).__name__}: {error}",
                 )  # fmt: skip
                 return self._reviews[review_id]

@@ -264,6 +264,7 @@ class StrandsAgentRuntime:
 
     def close(self, run_id: str) -> None:
         with self._lock:
+            self._precancelled.discard(run_id)  # a start() that will not come needs no marker
             run = self._runs.pop(run_id, None)
         if run is None:
             return
@@ -273,6 +274,10 @@ class StrandsAgentRuntime:
     def active_runs(self) -> set[str]:
         with self._lock:
             return set(self._runs)
+
+    def precancelled_runs(self) -> set[str]:
+        with self._lock:
+            return set(self._precancelled)
 
     # --- building ---
 

@@ -99,7 +99,12 @@ _NOT_CALLS = frozenset(
     ]
 )
 _CALL = re.compile(r"((?:[A-Za-z_]\w*\s*\.\s*)*[A-Za-z_]\w*)\s*\(")
-_TABLE = re.compile(r"\b(?:from|join)\s+([A-Za-z_][\w.]*)", re.IGNORECASE)
+# A table follows FROM or JOIN, possibly behind parentheses that group a join
+# (`FROM (a JOIN b ...)`), and after the `TABLE x` shorthand (`WITH x AS (TABLE pg_class)`). A name
+# that is really the start of a subquery (`FROM (SELECT ...)`) is not a table.
+_TABLE = re.compile(r"\b(?:from|join)\b\s*((?:\(\s*)*)([A-Za-z_][\w.]*)", re.IGNORECASE)
+_TABLE_SHORTHAND = re.compile(r"\btable\s+([A-Za-z_][\w.]*)", re.IGNORECASE)
+_SUBQUERY_START = frozenset(["select", "with", "values", "table"])
 _CTE = re.compile(r"\b([A-Za-z_]\w*)\s+as\s*\(", re.IGNORECASE)
 # `extract(year from col)`, `trim(both ' ' from col)`: that FROM is syntax, not a table.
 _SYNTAX_FROM = re.compile(r"\b(extract|trim|substring)\s*\(([^()]*?)\bfrom\b", re.IGNORECASE)
@@ -136,6 +141,15 @@ class UnsafeSqlError(ValueError):
     pass
 
 
+def _tables_read(scan: str) -> set[str]:
+    ctes = {c.lower() for c in _CTE.findall(scan)}
+    found = {t.lower() for t in _TABLE_SHORTHAND.findall(scan)}
+    for parens, name in _TABLE.findall(scan):
+        if not (parens and name.lower() in _SUBQUERY_START):  # `FROM (SELECT ...)`: own FROM
+            found.add(name.lower())
+    return {t.split(".")[-1] for t in found} - ctes
+
+
 def check_select(sql: str, allowed_tables: Collection[str]) -> str:
     """Return the statement if it is one read-only SELECT over allowed tables; raise otherwise."""
     statement = sql.strip().rstrip(";").strip()
@@ -155,8 +169,7 @@ def check_select(sql: str, allowed_tables: Collection[str]) -> str:
         raise UnsafeSqlError(f"keyword {match.group(1).upper()} is not allowed")
     if _has_comma_join(scan):
         raise UnsafeSqlError("comma joins are not allowed: write an explicit JOIN")
-    ctes = {c.lower() for c in _CTE.findall(scan)}
-    tables = {t.lower().split(".")[-1] for t in _TABLE.findall(scan)} - ctes
+    tables = _tables_read(scan)
     outside = sorted(tables - {t.lower() for t in allowed_tables})
     if outside:
         raise UnsafeSqlError(f"tables outside the allowlist: {', '.join(outside)}")

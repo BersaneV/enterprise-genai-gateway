@@ -67,6 +67,10 @@ exact approved arguments. A "no" ends the run with no effect.
 | Legacy ticket mock (slow, flaky, signed webhooks) and its client | `tools/legacy_mock/`, `infrastructure/legacy.py` |
 | Limits with stop reasons (turns, tokens, time, nodes, handoffs) and cancellation | `domain/agents.py`, `infrastructure/strands_runtime.py` |
 
+The time limit of a **Graph** and of a **Swarm** is checked *between nodes*: a single slow node is not interrupted by it
+(a Swarm also bounds each node by the same time); only the supervisor mode stops mid-call. The API refuses (422) a limit
+the chosen mode does not enforce.
+
 Run it with the real models (needs `make up`, `make models` and `make demo-ingest`):
 
 ```bash
