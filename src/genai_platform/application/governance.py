@@ -4,12 +4,13 @@ retention job."""
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, NoReturn
 
 from genai_platform.application.ports import (
+    AccessDeniedError,
     AuditLog,
     GuardrailEngine,
     LLMProvider,
@@ -19,9 +20,10 @@ from genai_platform.application.ports import (
     SqlPermissionError,
 )
 from genai_platform.application.structured import parse_json_object
+from genai_platform.domain.agents import AccessPolicy
 from genai_platform.domain.answers import Message
 from genai_platform.domain.governance import AuditEvent
-from genai_platform.domain.sql import UnsafeSqlError, check_select
+from genai_platform.domain.sql import UnsafeSqlError, check_select, tables_read
 
 SQL_PROMPT = "text-to-sql"
 SQL_SCHEMA: Mapping[str, Any] = {  # the model's structured output
@@ -60,12 +62,18 @@ class AnswerWithSql:
         audit: AuditLog | None = None,
         allowed_tables: Sequence[str],
         max_rows: int = 100,
+        access: AccessPolicy | None = None,
     ) -> None:
+        self._access = access
         self._llm, self._prompts, self._executor = llm, prompts, executor
         self._guard, self._audit, self._tables = guardrails, audit, tuple(allowed_tables)
         self._max_rows = max_rows
 
-    def execute(self, question: str) -> SqlAnswer:
+    def execute(
+        self, question: str, *, roles: Collection[str] | None = None, subject: str = ""
+    ) -> SqlAnswer:
+        """`roles` (with an access policy) limits the answer to tables those roles may read: a
+        statement that touches any other table is refused (AccessDeniedError) and audited."""
         answer_id = uuid.uuid4().hex
         checked = self._guard.check_input(question)
         if not checked.allowed:
@@ -81,6 +89,7 @@ class AnswerWithSql:
         assert isinstance(payload, dict)  # noqa: S101 - guaranteed by the schema
         try:
             sql = check_select(str(payload["sql"]), self._tables)
+            self._authorize(sql, roles, subject or answer_id, answer_id)
             columns, rows = self._executor.query(sql, self._max_rows)
         except UnsafeSqlError as error:
             self._reject(answer_id, checked.text, f"unsafe SQL: {error}", payload["sql"])
@@ -95,6 +104,22 @@ class AnswerWithSql:
             }
             self._audit.record(AuditEvent("sql_query", answer_id, detail=detail))
         return SqlAnswer(answer_id, checked.text, sql, columns, rows)
+
+    def _authorize(
+        self, sql: str, roles: Collection[str] | None, subject: str, answer_id: str
+    ) -> None:
+        if self._access is None or roles is None:
+            return
+        for table in sorted(tables_read(sql)):
+            if self._access.allows_table(roles, table):
+                continue
+            shown = ", ".join(sorted(roles)) or "(none)"
+            message = f"table {table!r} is not available to role(s) {shown}"
+            if self._audit:
+                detail = {"kind": "table", "resource": table, "roles": sorted(roles),
+                          "answer_id": answer_id}  # fmt: skip
+                self._audit.record(AuditEvent("access_denied", subject, message, detail))
+            raise AccessDeniedError(message, kind="table", resource=table)
 
     def _reject(self, answer_id: str, question: str, reason: str, sql: object = None) -> NoReturn:
         if self._audit:

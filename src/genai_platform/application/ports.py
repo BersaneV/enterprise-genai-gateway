@@ -18,6 +18,9 @@ from genai_platform.domain.answers import Message, PromptTemplate
 from genai_platform.domain.documents import Chunk, Entity, SearchHit, SourceDocument
 from genai_platform.domain.governance import AuditEvent
 from genai_platform.domain.guardrails import GuardResult, PiiSpan
+from genai_platform.domain.identity import Principal
+from genai_platform.domain.models import Catalog
+from genai_platform.domain.routing import ModelMetrics, Route, RouteInfo
 
 
 class DocumentStore(Protocol):
@@ -132,6 +135,13 @@ class LLMProvider(Protocol):
     def stream(
         self, messages: Sequence[Message], *, system: str, max_tokens: int, temperature: float = 0.0
     ) -> Iterator[str]: ...
+
+
+@runtime_checkable
+class Routed(Protocol):
+    """Optional LLMProvider capability: the provider was chosen by the gateway and can say how."""
+
+    def info(self) -> RouteInfo: ...
 
 
 class Reranker(Protocol):
@@ -250,3 +260,114 @@ class AgentRuntime(Protocol):
     def close(self, run_id: str) -> None:
         """Release a paused run that will never be resumed."""
         ...
+
+
+# --- the gateway: identity, access, usage limits, model choice ---
+
+
+class AuthenticationError(Exception):
+    """The caller could not be identified (no token, bad signature, expired, wrong audience)."""
+
+
+class AccessDeniedError(Exception):
+    """The caller is identified but its roles do not allow the model, document or table."""
+
+    def __init__(self, message: str, *, kind: str, resource: str) -> None:
+        super().__init__(message)
+        self.kind, self.resource = kind, resource  # kind: model | document | table
+
+
+class UsageLimitError(Exception):
+    """A per-user limit is spent; `retry_after` is the seconds until its window ends."""
+
+    def __init__(self, message: str, *, retry_after: int, kind: str) -> None:
+        super().__init__(message)
+        self.retry_after, self.kind = retry_after, kind  # kind: tokens | requests
+
+
+class QuotaExceededError(UsageLimitError):
+    """The token quota of the window is spent."""
+
+
+class RateLimitedError(UsageLimitError):
+    """Too many requests in the window."""
+
+
+class UnknownModelError(LookupError):
+    """The request names a model that is not in the catalog."""
+
+
+class IdentityProvider(Protocol):
+    def authenticate(self, token: str) -> Principal:
+        """The verified principal of a bearer token; raise AuthenticationError otherwise."""
+        ...
+
+
+class TokenIssuer(Protocol):
+    """Optional capability of a local identity provider: development tokens (never on AWS)."""
+
+    def issue(self, subject: str, roles: Sequence[str], *, ttl_seconds: int) -> str: ...
+
+
+class Clock(Protocol):
+    def now(self) -> float:
+        """Seconds since the epoch: usage windows and token expiry."""
+        ...
+
+    def monotonic(self) -> float:
+        """Seconds that never go back: breaker windows and latency."""
+        ...
+
+    def sleep(self, seconds: float) -> None: ...
+
+
+class ModelCatalog(Protocol):
+    def current(self) -> Catalog:
+        """The catalog in force. A source that changed is picked up here, without a restart; one
+        that became invalid is ignored and the last valid catalog stays."""
+        ...
+
+
+class ProviderRegistry(Protocol):
+    def provider(self, model: str) -> LLMProvider:
+        """The chat provider that serves a catalog model."""
+        ...
+
+
+class QuotaStore(Protocol):
+    """Fixed-window counters per key (the gateway keeps one per user and kind)."""
+
+    def add(self, key: str, amount: int, *, window_seconds: int, now: float) -> int:
+        """Add to the counter of the window that contains `now`; return that window's total."""
+        ...
+
+    def used(self, key: str, *, window_seconds: int, now: float) -> int: ...
+
+
+class MetricsStore(Protocol):
+    """What was measured about each model; the metric router reads it and the dashboards (slice 6)
+    will too."""
+
+    def record(
+        self,
+        model: str,
+        *,
+        latency_ms: float,
+        ok: bool,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+    ) -> None: ...
+
+    def snapshot(self) -> Mapping[str, ModelMetrics]: ...
+
+
+@dataclass(frozen=True)
+class RouteRequest:
+    text: str
+    allowed: tuple[str, ...]  # catalog models the caller's roles may use, in catalog order
+
+
+class ModelRouter(Protocol):
+    def route(
+        self, catalog: Catalog, request: RouteRequest, metrics: Mapping[str, ModelMetrics]
+    ) -> Route: ...

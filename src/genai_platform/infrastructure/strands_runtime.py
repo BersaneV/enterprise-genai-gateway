@@ -290,7 +290,7 @@ class StrandsAgentRuntime:
     def _build(self, task: ReviewTask) -> _Run:
         clients = [
             MCPClient(url=self._docs_url, headers={ROLE_HEADER: self._role}),
-            MCPClient(url=self._tools_url),
+            MCPClient(url=self._tools_url, headers={ROLE_HEADER: self._role}),
         ]
         try:
             for client in clients:

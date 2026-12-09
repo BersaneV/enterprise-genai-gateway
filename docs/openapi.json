@@ -55,12 +55,52 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "No valid bearer token.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your roles may not use that model or document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request, or a model not in the catalog.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit or token quota spent; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The model catalog could not be loaded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             }
@@ -74,7 +114,7 @@
           "answers"
         ],
         "summary": "Stream",
-        "description": "Server-sent events: `plan`, `sources`, one `token` per chunk, then `done` with the full\nanswer (same body as the synchronous route). Failures end the stream with `error`.",
+        "description": "Server-sent events: `plan`, `sources`, one `token` per chunk, then `done` with the full\nanswer (same body as the synchronous route). Failures end the stream with `error`;\na refusal (401, 403, 422, 429) is a status code, because it comes before the stream.",
         "operationId": "stream_v1_answers_stream_post",
         "requestBody": {
           "content": {
@@ -112,12 +152,52 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "No valid bearer token.",
             "content": {
-              "application/json": {
+              "text/event-stream": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your roles may not use that model or document.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request, or a model not in the catalog.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit or token quota spent; see Retry-After.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The model catalog could not be loaded.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             }
@@ -131,7 +211,7 @@
           "answers"
         ],
         "summary": "Submit",
-        "description": "Queue an answer; poll `GET /v1/answer-jobs/{job_id}` until it succeeds or fails.",
+        "description": "Queue an answer; poll `GET /v1/answer-jobs/{job_id}` until it succeeds or fails. The\ncaller is admitted now (403, 429), so a refusal never turns into a failed job.",
         "operationId": "submit_v1_answer_jobs_post",
         "requestBody": {
           "content": {
@@ -154,12 +234,52 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
+          "401": {
+            "description": "No valid bearer token.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your roles may not use that model or document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request, or a model not in the catalog.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit or token quota spent; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The model catalog could not be loaded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             }
@@ -392,7 +512,7 @@
           "governance"
         ],
         "summary": "Sql Answer",
-        "description": "Deterministic answers: the model writes one SELECT over the allowlisted tables and it\nruns as a database role that can only read them. Refusals are audited (422).",
+        "description": "Deterministic answers: the model writes one SELECT over the allowlisted tables and it\nruns as a database role that can only read them, and only the tables your roles may read\n(403). Refusals are audited (422, 403).",
         "operationId": "sql_answer_v1_sql_answers_post",
         "requestBody": {
           "content": {
@@ -411,6 +531,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SqlAnswerOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your roles may not read a table it needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             }
@@ -717,7 +847,7 @@
           "reviews"
         ],
         "summary": "Decide",
-        "description": "Approve or deny once. The review resumes in the background; a second decision is a 409.\n`decided_by` is audited as given: production authentication is out of scope.",
+        "description": "Approve or deny once. The review resumes in the background; a second decision is a 409.\n`decided_by` is the authenticated subject when the API has an identity provider, else it is\naudited as given.",
         "operationId": "decide_v1_approvals__approval_id__decision_post",
         "parameters": [
           {
@@ -925,7 +1055,19 @@
           },
           "model": {
             "type": "string",
-            "title": "Model"
+            "title": "Model",
+            "description": "The model that answered (after any fallback)."
+          },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RouteOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the gateway chose the model; absent without a gateway."
           }
         },
         "type": "object",
@@ -1040,6 +1182,37 @@
             "title": "Max Tokens",
             "description": "Answer length cap.",
             "default": 512
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "Ask for a catalog model by name (403 if your roles may not use it); omitted, the gateway routes by the catalog's strategy."
+          },
+          "documents": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documents",
+            "description": "Limit the answer to these document ids (403 if your roles may not read one)."
           }
         },
         "additionalProperties": false,
@@ -1654,6 +1827,68 @@
           "question"
         ],
         "title": "ReviewRequest"
+      },
+      "RouteOut": {
+        "properties": {
+          "selected": {
+            "type": "string",
+            "title": "Selected",
+            "description": "The model the router chose to start with."
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "static",
+              "content",
+              "metric",
+              "explicit"
+            ],
+            "title": "Strategy"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "Why the router chose it, in words."
+          },
+          "complexity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complexity",
+            "description": "Complexity score (content routing only)."
+          },
+          "cascade": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cascade",
+            "description": "Models it would try next, in order."
+          },
+          "fallbacks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fallbacks",
+            "description": "Models actually tried after the selected one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "selected",
+          "strategy",
+          "reason",
+          "complexity",
+          "cascade",
+          "fallbacks"
+        ],
+        "title": "RouteOut"
       },
       "SqlAnswerOut": {
         "properties": {

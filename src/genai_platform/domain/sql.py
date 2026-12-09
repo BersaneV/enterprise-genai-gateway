@@ -150,13 +150,23 @@ def _tables_read(scan: str) -> set[str]:
     return {t.split(".")[-1] for t in found} - ctes
 
 
+def _scan(statement: str) -> str:
+    """The statement with literals blanked and the syntax-only FROMs neutralised."""
+    scan = re.sub(r"'(?:[^']|'')*'", "''", statement)  # literals may hold any word
+    return _SYNTAX_FROM.sub(r"\1(\2 +", scan)
+
+
+def tables_read(statement: str) -> frozenset[str]:
+    """The tables a statement that passed `check_select` reads (lower case, no schema)."""
+    return frozenset(_tables_read(_scan(statement.strip().rstrip(";").strip())))
+
+
 def check_select(sql: str, allowed_tables: Collection[str]) -> str:
     """Return the statement if it is one read-only SELECT over allowed tables; raise otherwise."""
     statement = sql.strip().rstrip(";").strip()
     if not statement:
         raise UnsafeSqlError("empty statement")
-    scan = re.sub(r"'(?:[^']|'')*'", "''", statement)  # literals may hold any word
-    scan = _SYNTAX_FROM.sub(r"\1(\2 +", scan)
+    scan = _scan(statement)
     if ";" in scan:
         raise UnsafeSqlError("only one statement is allowed")
     if "--" in scan or "/*" in scan:

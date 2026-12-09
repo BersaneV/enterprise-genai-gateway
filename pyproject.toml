@@ -73,6 +73,7 @@ known-first-party = ["genai_platform", "coverage_check", "stacks"]
 "tests/{oracle,contract}/**" = ["E501", "PT018", "S106", "PLC0415", "RUF007", "RUF100", "I001", "RUF059", "S105"]
 "tests/doubles_security.py" = ["E501"]  # slice 3 oracle double, frozen at its commit
 "tests/doubles_agents.py" = ["E501", "PLC0415", "PLR0913", "S104", "S113", "RUF012", "PLR0915"]  # slice 4 oracle harness
+"tests/test_gateway_*.py" = ["PT018", "E501"]  # slice 5a tests keep an assertion and its reason on one line
 "tests/doubles_gateway.py" = ["E501", "PLR0913", "PLR0917", "RUF012"]  # slice 5a oracle harness
 "tests/conftest.py" = ["PLC0415", "PT022"]
 
@@ -111,6 +112,12 @@ module = [
 ]
 disable_error_code = ["override", "func-returns-value", "arg-type", "truthy-function", "unused-ignore"]
 
+[[tool.mypy.overrides]]
+# The slice 5a oracle is frozen at its commit: untyped helper, a forged `none`-algorithm token on
+# purpose, state comparisons after a mutation and loosely typed doubles.
+module = ["oracle.test_gateway_resilience", "oracle.test_gateway_api", "doubles_gateway"]
+disable_error_code = ["no-any-return", "comparison-overlap", "arg-type", "no-untyped-def", "unused-ignore"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "infra/tests"]
 pythonpath = ["tools", "infra", "tests"]
@@ -139,5 +146,5 @@ type = "forbidden"
 source_modules = ["genai_platform.domain", "genai_platform.application"]
 forbidden_modules = [
   "alembic", "boto3", "botocore", "docling", "fastapi", "httpx", "moto", "pg8000",
-  "PIL", "pydantic", "requests", "sqlalchemy",
+  "PIL", "cryptography", "jwt", "pydantic", "requests", "sqlalchemy",
 ]
