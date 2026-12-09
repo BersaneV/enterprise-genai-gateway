@@ -9,7 +9,7 @@
       "tests": "tests/oracle/test_sql_session_state.py -k functions_that_change",
       "web": false,
       "result": "red",
-      "detail": "13 failed, 2 passed, 11 deselected in 0.27s"
+      "detail": "13 failed, 2 passed, 11 deselected in 0.31s"
     },
     {
       "name": "sql: connection not reset",
@@ -19,7 +19,7 @@
       "tests": "tests/oracle/test_sql_session_state.py -k 'comes_back_clean or advisory_locks'",
       "web": false,
       "result": "red",
-      "detail": "2 failed, 24 deselected in 0.41s"
+      "detail": "2 failed, 24 deselected in 0.67s"
     },
     {
       "name": "env: unset ENV counts as local (executor)",
@@ -29,7 +29,7 @@
       "tests": "tests/oracle/test_sql_session_state.py -k default_reader_password",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 25 deselected in 0.15s"
+      "detail": "1 failed, 25 deselected in 0.19s"
     },
     {
       "name": "env: unset ENV counts as local (migration)",
@@ -39,7 +39,7 @@
       "tests": "tests/oracle/test_sql_session_state.py -k migration_refuses",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 25 deselected in 0.35s"
+      "detail": "1 failed, 25 deselected in 0.40s"
     },
     {
       "name": "mcp: create_ticket ignores the approval token",
@@ -49,7 +49,7 @@
       "tests": "tests/oracle/test_mcp_protocol.py -k 'refuses_to_run or covers_exactly'",
       "web": false,
       "result": "red",
-      "detail": "2 failed, 7 deselected in 6.32s"
+      "detail": "2 failed, 7 deselected in 9.56s"
     },
     {
       "name": "mcp: docs-search not stateless",
@@ -59,7 +59,7 @@
       "tests": "tests/test_mcp_stateless.py",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 1 passed in 2.90s"
+      "detail": "1 failed, 1 passed in 3.80s"
     },
     {
       "name": "gate: input guardrail off",
@@ -69,7 +69,7 @@
       "tests": "tests/oracle/test_agent_logic.py -k 'injection_in_the_arguments' tests/oracle/test_agent_runtime.py -k injected_tool_call",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 49 deselected in 7.24s"
+      "detail": "1 failed, 49 deselected in 11.44s"
     },
     {
       "name": "gate: tool output guardrail off",
@@ -79,7 +79,7 @@
       "tests": "tests/oracle/test_agent_logic.py -k poisoned_tool_result",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 5.14s"
+      "detail": "1 failed, 28 deselected in 9.03s"
     },
     {
       "name": "gate: model-supplied approval token kept",
@@ -89,17 +89,17 @@
       "tests": "tests/oracle/test_agent_runtime.py -k forged",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 20 deselected in 6.62s"
+      "detail": "1 failed, 20 deselected in 14.63s"
     },
     {
       "name": "search: RBAC off",
       "file": "src/genai_platform/application/agents.py",
-      "old": "if not self._access.allows(role, domain):",
+      "old": "if not self._access.allows_any(role.split(\",\"), domain):",
       "new": "if False:",
       "tests": "tests/oracle/test_agent_logic.py -k 'only_what_the_role' tests/oracle/test_mcp_protocol.py -k filtered_by_role",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 37 deselected in 7.30s"
+      "detail": "1 failed, 37 deselected in 12.16s"
     },
     {
       "name": "ensemble: tie goes to the least severe",
@@ -109,7 +109,7 @@
       "tests": "tests/oracle/test_agent_logic.py -k tie",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 2.07s"
+      "detail": "1 failed, 28 deselected in 4.92s"
     },
     {
       "name": "chain: no conditional branch",
@@ -119,7 +119,7 @@
       "tests": "tests/oracle/test_agent_logic.py -k deviates",
       "web": false,
       "result": "red",
-      "detail": "2 failed, 1 passed, 26 deselected in 4.39s"
+      "detail": "2 failed, 1 passed, 26 deselected in 18.68s"
     },
     {
       "name": "runtime: no human pause",
@@ -129,7 +129,7 @@
       "tests": "tests/oracle/test_agent_runtime.py -k 'expected_tools or contract_approval'",
       "web": false,
       "result": "red",
-      "detail": "3 failed, 18 deselected in 9.26s"
+      "detail": "3 failed, 18 deselected in 20.07s"
     },
     {
       "name": "runtime: a denial does not end the run",
@@ -139,7 +139,7 @@
       "tests": "tests/oracle/test_agent_runtime.py -k denying",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 20 deselected in 6.86s"
+      "detail": "1 failed, 20 deselected in 14.13s"
     },
     {
       "name": "limit: turns ignored",
@@ -149,7 +149,7 @@
       "tests": "tests/oracle/test_agent_runtime.py -k turn_limit",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 20 deselected in 13.37s"
+      "detail": "1 failed, 20 deselected in 47.39s"
     },
     {
       "name": "limit: tokens ignored",
@@ -159,7 +159,7 @@
       "tests": "tests/oracle/test_agent_runtime.py -k token_limit",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 20 deselected in 6.07s"
+      "detail": "1 failed, 20 deselected in 14.78s"
     },
     {
       "name": "limit: timer never starts",
@@ -169,7 +169,7 @@
       "tests": "tests/oracle/test_agent_runtime.py -k time_limit_stops_a_run",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 20 deselected in 7.42s"
+      "detail": "1 failed, 20 deselected in 26.05s"
     },
     {
       "name": "limit: graph node limit ignored",
@@ -179,7 +179,7 @@
       "tests": "tests/oracle/test_agent_runtime.py -k node_limit",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 20 deselected in 6.03s"
+      "detail": "1 failed, 20 deselected in 31.79s"
     },
     {
       "name": "limit: graph time limit ignored",
@@ -189,7 +189,7 @@
       "tests": "tests/oracle/test_agent_runtime.py -k time_limit_stops_the_graph",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 20 deselected in 6.85s"
+      "detail": "1 failed, 20 deselected in 24.01s"
     },
     {
       "name": "limit: swarm handoff limit ignored",
@@ -199,7 +199,7 @@
       "tests": "tests/oracle/test_agent_runtime.py -k handoff_limit",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 20 deselected in 5.86s"
+      "detail": "1 failed, 20 deselected in 21.28s"
     },
     {
       "name": "cancel: agents are not cancelled",
@@ -209,7 +209,7 @@
       "tests": "tests/test_agent_cancel.py",
       "web": false,
       "result": "red",
-      "detail": "1 failed in 19.01s"
+      "detail": "1 failed in 28.32s"
     },
     {
       "name": "graph: the writer always runs",
@@ -219,7 +219,7 @@
       "tests": "tests/oracle/test_agent_runtime.py -k graph_runs_the_pipeline",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 20 deselected in 7.31s"
+      "detail": "1 failed, 20 deselected in 44.66s"
     },
     {
       "name": "memory: no session manager",
@@ -229,7 +229,7 @@
       "tests": "tests/oracle/test_agent_runtime.py -k session_remembers",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 20 deselected in 6.74s"
+      "detail": "1 failed, 20 deselected in 32.96s"
     },
     {
       "name": "legacy: no idempotency key",
@@ -239,7 +239,7 @@
       "tests": "tests/oracle/test_legacy_integration.py -k 'never_duplicates or exactly_once or once_per'",
       "web": false,
       "result": "red",
-      "detail": "2 failed, 8 deselected in 5.13s"
+      "detail": "2 failed, 8 deselected in 11.96s"
     },
     {
       "name": "legacy: no retry",
@@ -249,7 +249,7 @@
       "tests": "tests/oracle/test_legacy_integration.py -k 'transient or recovers'",
       "web": false,
       "result": "red",
-      "detail": "2 failed, 8 deselected in 3.39s"
+      "detail": "2 failed, 8 deselected in 10.44s"
     },
     {
       "name": "reviews: an approval can be decided twice",
@@ -259,7 +259,7 @@
       "tests": "tests/oracle/test_agent_logic.py -k decided_exactly_once",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 2.18s"
+      "detail": "1 failed, 28 deselected in 5.49s"
     },
     {
       "name": "api: webhook signature not checked",
@@ -269,7 +269,7 @@
       "tests": "tests/oracle/test_reviews_api.py -k webhooks_need",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 7 deselected in 2.33s"
+      "detail": "1 failed, 7 deselected in 5.16s"
     },
     {
       "name": "cancel: a review cancelled before it began still runs (service)",
@@ -279,7 +279,7 @@
       "tests": "tests/test_cancel_before_start.py -k service_does_not_run",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 2 deselected in 2.02s"
+      "detail": "1 failed, 2 deselected in 5.43s"
     },
     {
       "name": "cancel: a run cancelled before start still executes (runtime)",
@@ -289,7 +289,7 @@
       "tests": "tests/test_cancel_before_start.py",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 2 passed in 7.17s"
+      "detail": "1 failed, 2 passed in 15.07s"
     },
     {
       "name": "secrets: an unset ENV yields the development secret",
@@ -299,7 +299,7 @@
       "tests": "tests/test_secrets_need_explicit_env.py",
       "web": false,
       "result": "red",
-      "detail": "2 failed, 1 passed in 2.90s"
+      "detail": "2 failed, 1 passed in 7.61s"
     },
     {
       "name": "gate: short values skip the PII mask",
@@ -309,7 +309,7 @@
       "tests": "tests/test_gate_short_values.py",
       "web": false,
       "result": "red",
-      "detail": "3 failed, 1 passed in 5.01s"
+      "detail": "3 failed, 1 passed in 12.54s"
     },
     {
       "name": "api: limits a mode ignores are accepted",
@@ -319,7 +319,7 @@
       "tests": "tests/test_review_limits_api.py",
       "web": false,
       "result": "red",
-      "detail": "7 failed, 4 passed in 2.75s"
+      "detail": "7 failed, 4 passed in 5.39s"
     },
     {
       "name": "sql: comma joins accepted",
@@ -339,7 +339,7 @@
       "tests": "tests/test_s3_sessions.py",
       "web": false,
       "result": "red",
-      "detail": "1 failed in 8.47s"
+      "detail": "1 failed in 10.02s"
     },
     {
       "name": "cancel: a cancel during build leaves the MCP clients open",
@@ -349,7 +349,7 @@
       "tests": "tests/test_cancel_during_build.py -k during_build",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 3 passed in 10.35s"
+      "detail": "1 failed, 3 passed in 9.59s"
     },
     {
       "name": "cancel: a start that never comes leaves its marker (service)",
@@ -359,7 +359,7 @@
       "tests": "tests/test_cancel_during_build.py -k leaves_no_marker",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 3 deselected in 6.72s"
+      "detail": "1 failed, 3 deselected in 10.25s"
     },
     {
       "name": "cancel: close keeps the marker (runtime)",
@@ -369,7 +369,7 @@
       "tests": "tests/test_cancel_during_build.py -k leaves_no_marker",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 3 deselected in 8.04s"
+      "detail": "1 failed, 3 deselected in 9.61s"
     },
     {
       "name": "cancel: a finished review is cancelled in the runtime",
@@ -379,7 +379,7 @@
       "tests": "tests/test_cancel_during_build.py -k finished_review",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 3 deselected in 3.53s"
+      "detail": "1 failed, 3 deselected in 7.13s"
     },
     {
       "name": "cancel: a failure overwrites a cancel that raced it",
@@ -389,7 +389,7 @@
       "tests": "tests/test_cancel_during_build.py -k overwritten",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 3 deselected in 2.72s"
+      "detail": "1 failed, 3 deselected in 4.98s"
     },
     {
       "name": "sql: a join grouped in parentheses hides its first table",
@@ -399,7 +399,7 @@
       "tests": "tests/test_sql_allowlist_holes.py",
       "web": false,
       "result": "red",
-      "detail": "2 failed, 14 passed in 0.14s"
+      "detail": "2 failed, 14 passed in 0.13s"
     },
     {
       "name": "sql: the TABLE shorthand is not read as a table",
@@ -409,7 +409,7 @@
       "tests": "tests/test_sql_allowlist_holes.py",
       "web": false,
       "result": "red",
-      "detail": "3 failed, 13 passed in 0.11s"
+      "detail": "3 failed, 13 passed in 0.28s"
     },
     {
       "name": "sql: the syntax FROM of trim/extract may span a closing parenthesis",
@@ -419,7 +419,7 @@
       "tests": "tests/test_sql_allowlist_holes.py",
       "web": false,
       "result": "red",
-      "detail": "3 failed, 13 passed in 0.10s"
+      "detail": "3 failed, 13 passed in 0.17s"
     },
     {
       "name": "breaker: never opens",
@@ -429,7 +429,7 @@
       "tests": "tests/oracle/test_gateway_resilience.py -k 'breaker'",
       "web": false,
       "result": "red",
-      "detail": "3 failed, 11 deselected in 0.52s"
+      "detail": "3 failed, 11 deselected in 1.21s"
     },
     {
       "name": "breaker: half-open lets every call through",
@@ -439,7 +439,7 @@
       "tests": "tests/oracle/test_gateway_resilience.py -k 'breaker'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 2 passed, 11 deselected in 0.79s"
+      "detail": "1 failed, 2 passed, 11 deselected in 1.37s"
     },
     {
       "name": "backoff: not exponential",
@@ -449,7 +449,7 @@
       "tests": "tests/oracle/test_gateway_resilience.py -k 'backoff'",
       "web": false,
       "result": "red",
-      "detail": "2 failed, 12 deselected in 0.72s"
+      "detail": "2 failed, 12 deselected in 1.37s"
     },
     {
       "name": "backoff: no jitter",
@@ -459,7 +459,7 @@
       "tests": "tests/oracle/test_gateway_resilience.py -k 'backoff'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 1 passed, 12 deselected in 0.59s"
+      "detail": "1 failed, 1 passed, 12 deselected in 0.80s"
     },
     {
       "name": "gateway: no deadline on a model call",
@@ -469,7 +469,7 @@
       "tests": "tests/oracle/test_gateway_resilience.py -k stalled",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 13 deselected in 10.60s"
+      "detail": "1 failed, 13 deselected in 11.05s"
     },
     {
       "name": "gateway: an open breaker is still called",
@@ -479,7 +479,7 @@
       "tests": "tests/oracle/test_gateway_resilience.py -k 'stops_calling'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 13 deselected in 0.46s"
+      "detail": "1 failed, 13 deselected in 0.65s"
     },
     {
       "name": "gateway: retries do not wait",
@@ -489,7 +489,7 @@
       "tests": "tests/oracle/test_gateway_resilience.py -k 'backoff'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 1 passed, 12 deselected in 0.47s"
+      "detail": "1 failed, 1 passed, 12 deselected in 0.68s"
     },
     {
       "name": "gateway: a fallback may be a model the role may not use",
@@ -499,17 +499,17 @@
       "tests": "tests/oracle/test_gateway_resilience.py -k 'never_a_model'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 13 deselected in 0.45s"
+      "detail": "1 failed, 13 deselected in 0.51s"
     },
     {
       "name": "gateway: the token quota is not enforced",
       "file": "src/genai_platform/application/gateway.py",
-      "old": "        if used >= limit.amount:",
+      "old": "        if before >= limit.amount:",
       "new": "        if False:",
       "tests": "tests/oracle/test_gateway_api.py -k token_quota",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 0.49s"
+      "detail": "1 failed, 28 deselected in 0.75s"
     },
     {
       "name": "gateway: the rate limit is not enforced",
@@ -519,7 +519,7 @@
       "tests": "tests/oracle/test_gateway_api.py -k rate_limit",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 0.51s"
+      "detail": "1 failed, 28 deselected in 0.56s"
     },
     {
       "name": "rbac: any model may be named",
@@ -529,7 +529,7 @@
       "tests": "tests/oracle/test_gateway_api.py -k 'model_the_role'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 1 passed, 27 deselected in 0.49s"
+      "detail": "1 failed, 1 passed, 27 deselected in 0.60s"
     },
     {
       "name": "rbac: a document the role may not read is served",
@@ -539,7 +539,7 @@
       "tests": "tests/oracle/test_gateway_api.py -k 'document'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 0.51s"
+      "detail": "1 failed, 28 deselected in 0.82s"
     },
     {
       "name": "rbac: passages are not filtered by role",
@@ -549,7 +549,7 @@
       "tests": "tests/oracle/test_gateway_api.py -k 'passage'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 0.50s"
+      "detail": "1 failed, 28 deselected in 0.86s"
     },
     {
       "name": "rbac: an unmapped table is readable",
@@ -559,7 +559,7 @@
       "tests": "tests/test_gateway_sql_rbac.py -k unmapped",
       "web": false,
       "result": "red",
-      "detail": "9 deselected in 3.14s"
+      "detail": "9 deselected in 5.99s"
     },
     {
       "name": "rbac: text-to-SQL ignores the role",
@@ -569,7 +569,7 @@
       "tests": "tests/test_gateway_sql_rbac.py",
       "web": false,
       "result": "red",
-      "detail": "5 failed, 4 passed in 7.84s"
+      "detail": "5 failed, 4 passed in 12.35s"
     },
     {
       "name": "rbac: the tools server trusts every caller as an analyst",
@@ -579,17 +579,17 @@
       "tests": "tests/test_gateway_sql_rbac.py -k mcp_tool",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 8 deselected in 6.17s"
+      "detail": "1 failed, 8 deselected in 10.61s"
     },
     {
       "name": "rbac: the runtime stops sending its role to the tools server",
       "file": "src/genai_platform/infrastructure/strands_runtime.py",
-      "old": "            MCPClient(url=self._tools_url, headers={ROLE_HEADER: self._role}),",
+      "old": "            MCPClient(url=self._tools_url, headers={ROLE_HEADER: role}),",
       "new": "            MCPClient(url=self._tools_url),",
       "tests": "tests/test_gateway_sql_rbac.py -k runtime_sends",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 8 deselected in 7.51s"
+      "detail": "1 failed, 8 deselected in 11.31s"
     },
     {
       "name": "routing: content routing never picks the large model",
@@ -599,7 +599,7 @@
       "tests": "tests/oracle/test_gateway_api.py -k routing_by_content",
       "web": false,
       "result": "red",
-      "detail": "2 failed, 27 deselected in 0.52s"
+      "detail": "2 failed, 27 deselected in 1.39s"
     },
     {
       "name": "routing: metric routing keeps a model that mostly fails",
@@ -609,7 +609,7 @@
       "tests": "tests/oracle/test_gateway_api.py -k routing_by_metric",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 1 passed, 27 deselected in 0.68s"
+      "detail": "1 failed, 1 passed, 27 deselected in 0.63s"
     },
     {
       "name": "routing: the answer hides how the model was chosen",
@@ -619,7 +619,7 @@
       "tests": "tests/test_gateway_units.py -k audit_record",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 34 deselected in 0.55s"
+      "detail": "1 failed, 35 deselected in 0.63s"
     },
     {
       "name": "catalog: an edited file is not picked up",
@@ -629,7 +629,7 @@
       "tests": "tests/oracle/test_gateway_api.py -k 'editing_the_catalog'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 0.85s"
+      "detail": "1 failed, 28 deselected in 1.23s"
     },
     {
       "name": "catalog: a broken file replaces the last good catalog",
@@ -639,7 +639,7 @@
       "tests": "tests/oracle/test_gateway_api.py -k 'broken_catalog'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 0.60s"
+      "detail": "1 failed, 28 deselected in 0.75s"
     },
     {
       "name": "catalog: AppConfig failures drop the last good catalog",
@@ -649,7 +649,7 @@
       "tests": "tests/test_gateway_aws_adapters.py -k 'appconfig or invalid_version'",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 1 passed, 23 deselected in 0.59s"
+      "detail": "1 failed, 1 passed, 23 deselected in 0.96s"
     },
     {
       "name": "auth: the bearer token is not required",
@@ -659,7 +659,7 @@
       "tests": "tests/test_gateway_auth_routes.py -k without_a_token",
       "web": false,
       "result": "red",
-      "detail": "10 failed, 6 deselected in 3.38s"
+      "detail": "10 failed, 6 deselected in 4.59s"
     },
     {
       "name": "auth: an expired token is accepted",
@@ -669,7 +669,7 @@
       "tests": "tests/oracle/test_gateway_api.py -k expired",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 0.50s"
+      "detail": "1 failed, 28 deselected in 0.90s"
     },
     {
       "name": "auth: the audience is not checked",
@@ -679,7 +679,7 @@
       "tests": "tests/oracle/test_gateway_api.py -k bad_tokens",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 28 deselected in 0.47s"
+      "detail": "1 failed, 28 deselected in 0.66s"
     },
     {
       "name": "auth: Cognito tokens of another app client are accepted",
@@ -689,7 +689,7 @@
       "tests": "tests/test_gateway_aws_adapters.py -k 'audience or another_pool'",
       "web": false,
       "result": "red",
-      "detail": "2 failed, 3 passed, 20 deselected in 0.59s"
+      "detail": "2 failed, 3 passed, 20 deselected in 0.88s"
     },
     {
       "name": "auth: Cognito accepts any signing algorithm",
@@ -699,7 +699,7 @@
       "tests": "tests/test_gateway_aws_adapters.py -k hmac",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 24 deselected in 0.42s"
+      "detail": "1 failed, 24 deselected in 0.78s"
     },
     {
       "name": "quota: DynamoDB counters overwrite instead of adding",
@@ -709,7 +709,7 @@
       "tests": "tests/test_gateway_aws_adapters.py -k quota_stores_count",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 1 passed, 23 deselected in 0.88s"
+      "detail": "1 failed, 1 passed, 23 deselected in 0.99s"
     },
     {
       "name": "bedrock: no cross-Region inference profile",
@@ -719,7 +719,7 @@
       "tests": "tests/test_gateway_aws_adapters.py -k inference_profile_on_the_wire",
       "web": false,
       "result": "red",
-      "detail": "1 failed, 24 deselected in 0.41s"
+      "detail": "1 failed, 24 deselected in 0.57s"
     },
     {
       "name": "web: a refusal invites a retry",
@@ -750,6 +750,196 @@
       "web": true,
       "result": "red",
       "detail": "Tests  1 failed | 5 passed (6)"
+    },
+    {
+      "name": "env: the dev login exists whenever the env argument is local",
+      "file": "src/genai_platform/composition/gateway.py",
+      "old": "    local_login = env == \"local\" and os.environ.get(\"ENV\") == \"local\"",
+      "new": "    local_login = env == \"local\"",
+      "tests": "tests/test_gateway_review_fixes.py -k dev_login",
+      "web": false,
+      "result": "red",
+      "detail": "5 failed, 11 deselected in 3.98s"
+    },
+    {
+      "name": "quota: parallel requests all pass on a stale total",
+      "file": "src/genai_platform/application/gateway.py",
+      "old": "        if before >= limit.amount:",
+      "new": "        if False:",
+      "tests": "tests/test_gateway_review_fixes.py -k 'parallel or exactly_spent'",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 14 deselected in 4.65s"
+    },
+    {
+      "name": "quota: a quota that is exactly spent still admits a request",
+      "file": "src/genai_platform/application/gateway.py",
+      "old": "        if before >= limit.amount:",
+      "new": "        if before > limit.amount:",
+      "tests": "tests/test_gateway_review_fixes.py -k exactly_spent",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 15 deselected in 4.18s"
+    },
+    {
+      "name": "quota: a refused reservation is not rolled back",
+      "file": "src/genai_platform/application/gateway.py",
+      "old": "            self._quota.add(key, -amount, window_seconds=limit.window_seconds, now=now)",
+      "new": "            pass",
+      "tests": "tests/test_gateway_review_fixes.py -k parallel",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 15 deselected in 4.51s"
+    },
+    {
+      "name": "quota: the unused reservation is never released",
+      "file": "src/genai_platform/application/gateway.py",
+      "old": "        if limit is not None and call.reserved > 0:",
+      "new": "        if False:",
+      "tests": "tests/test_gateway_review_fixes.py -k 'releases or parallel'",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 14 deselected in 4.58s"
+    },
+    {
+      "name": "quota: usage is not taken off the reservation it is billed against",
+      "file": "src/genai_platform/application/gateway.py",
+      "old": "        call.reserved -= absorbed",
+      "new": "        pass",
+      "tests": "tests/test_gateway_review_fixes.py -k 'parallel or overrun'",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 14 deselected in 4.47s"
+    },
+    {
+      "name": "stream: a stream closed by the client is not billed or measured",
+      "file": "src/genai_platform/application/gateway.py",
+      "old": "        finally:\n            # also when the client closes the stream early",
+      "new": "        else:\n            # also when the client closes the stream early",
+      "tests": "tests/test_gateway_review_fixes.py -k closed_by_the_client",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 15 deselected in 3.77s"
+    },
+    {
+      "name": "stream: a document refusal is an error event inside a 200 stream",
+      "file": "src/genai_platform/presentation/api/app.py",
+      "old": "        first = next(events)",
+      "new": "        first = PlanEvent(None)",
+      "tests": "tests/test_gateway_auth_routes.py -k same_403",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 15 deselected in 3.96s"
+    },
+    {
+      "name": "jwks: the ttl does not apply to keys already known",
+      "file": "src/genai_platform/infrastructure/aws/identity.py",
+      "old": "            due = now - self._fetched_at >= self._ttl or (",
+      "new": "            due = False or (",
+      "tests": "tests/test_gateway_review_fixes.py -k 'ttl'",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 14 deselected in 4.31s"
+    },
+    {
+      "name": "jwks: a failed fetch is retried for every token",
+      "file": "src/genai_platform/infrastructure/aws/identity.py",
+      "old": "            if due and now >= self._retry_at:",
+      "new": "            if due:",
+      "tests": "tests/test_gateway_review_fixes.py -k unreachable",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 15 deselected in 4.57s"
+    },
+    {
+      "name": "jwks: stale keys are dropped when a refetch fails",
+      "file": "src/genai_platform/infrastructure/aws/identity.py",
+      "old": "                    if not self._keys:\n                        raise IdentityUnavailableError(",
+      "new": "                    if True:\n                        raise IdentityUnavailableError(",
+      "tests": "tests/test_gateway_review_fixes.py -k keep_serving",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 15 deselected in 3.82s"
+    },
+    {
+      "name": "jwks: an unreachable identity provider is a 500",
+      "file": "src/genai_platform/presentation/api/app.py",
+      "old": "        except IdentityUnavailableError as error:",
+      "new": "        except OSError as error:",
+      "tests": "tests/test_gateway_review_fixes.py -k 503",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 15 deselected in 4.89s"
+    },
+    {
+      "name": "reviews: the agents use the service role instead of the caller's",
+      "file": "src/genai_platform/infrastructure/strands_runtime.py",
+      "old": "        role = \",\".join(task.roles) or self._role",
+      "new": "        role = self._role",
+      "tests": "tests/test_gateway_reviews_roles.py",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 2 passed in 14.23s"
+    },
+    {
+      "name": "reviews: a caller without a role may start a review",
+      "file": "src/genai_platform/presentation/api/app.py",
+      "old": "        if who is not None and not roles:",
+      "new": "        if False:",
+      "tests": "tests/test_gateway_reviews_roles.py -k without_a_role",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 3 deselected in 9.47s"
+    },
+    {
+      "name": "reviews: the service forgets the roles of the caller",
+      "file": "src/genai_platform/application/reviews.py",
+      "old": "review.limits, review.mode, review.roles",
+      "new": "review.limits, review.mode",
+      "tests": "tests/test_gateway_reviews_roles.py",
+      "web": false,
+      "result": "red",
+      "detail": "2 failed, 2 passed in 14.95s"
+    },
+    {
+      "name": "reviews: docs-search reads only the first of the caller's roles",
+      "file": "src/genai_platform/application/agents.py",
+      "old": "            if not self._access.allows_any(role.split(\",\"), domain):",
+      "new": "            if not self._access.allows_any([role], domain):",
+      "tests": "tests/test_gateway_reviews_roles.py -k roles_of_the_caller",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 3 deselected in 9.95s"
+    },
+    {
+      "name": "reviews: the tools server reads only one role",
+      "file": "src/genai_platform/presentation/mcp/enterprise_tools.py",
+      "old": "roles=frozenset(role.split(\",\")),",
+      "new": "roles=frozenset([role]),",
+      "tests": "tests/test_gateway_reviews_roles.py -k roles_of_the_caller",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 3 deselected in 9.74s"
+    },
+    {
+      "name": "gateway: the cascade of a named model may use a model the role may not use",
+      "file": "src/genai_platform/application/gateway.py",
+      "old": "            cascade = tuple(m for m in catalog.routing.cascade if m in allowed and m != model)",
+      "new": "            cascade = tuple(m for m in catalog.routing.cascade if m != model)",
+      "tests": "tests/test_gateway_review_fixes.py -k naming_an_allowed_model",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 15 deselected in 6.04s"
+    },
+    {
+      "name": "routing: a score equal to the threshold counts as simple",
+      "file": "src/genai_platform/application/routing.py",
+      "old": "        complex_ = score >= cfg.complexity_threshold",
+      "new": "        complex_ = score > cfg.complexity_threshold",
+      "tests": "tests/test_gateway_review_fixes.py -k equals_the_threshold",
+      "web": false,
+      "result": "red",
+      "detail": "1 failed, 15 deselected in 4.46s"
     },
     {
       "name": "web: no focus move after a decision",

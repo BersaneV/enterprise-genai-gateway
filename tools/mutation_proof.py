@@ -120,7 +120,7 @@ MUTATIONS = [
     Mutation(
         "search: RBAC off",
         f"{SRC}/application/agents.py",
-        "if not self._access.allows_any(role.split(\",\"), domain):",
+        'if not self._access.allows_any(role.split(","), domain):',
         "if False:",
         f"{LOGIC} -k 'only_what_the_role' {MCP} -k filtered_by_role",
     ),
