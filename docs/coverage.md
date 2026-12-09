@@ -38,30 +38,30 @@ Skill descriptions are short paraphrases; the official wording is in the guide.
 | 1.5.3 | Vector search deployment (pgvector, Knowledge Bases) | E | 1 | done | `src/genai_platform/infrastructure/local/pgvector.py` `src/genai_platform/infrastructure/aws/s3vectors.py` `tests/contract/test_vector_index_contract.py` `tests/oracle/test_golden_retrieval.py` |
 | 1.5.4 | Hybrid keyword and vector search with reranking | E | 2 | done | `src/genai_platform/application/rag.py` `src/genai_platform/infrastructure/local/pgvector.py` `src/genai_platform/infrastructure/local/rerankers.py` `src/genai_platform/infrastructure/aws/bedrock.py` `tests/contract/test_keyword_search_contract.py` `tests/contract/test_reranker_contract.py` `tests/oracle/test_golden_answers.py` |
 | 1.5.5 | Query expansion, decomposition and transformation | E | 2 | done | `src/genai_platform/application/rag.py` `prompts/query-planner.yaml` `tests/test_rag_units.py` `evals/reports/slice-02/README.md` |
-| 1.5.6 | Retrieval exposed through function calling and MCP | E | 4 | planned |  |
+| 1.5.6 | Retrieval exposed through function calling and MCP | E | 4 | done | `src/genai_platform/presentation/mcp/docs_search.py` `src/genai_platform/application/agents.py` `tests/oracle/test_mcp_protocol.py` `evals/reports/slice-04/demo-transcript.md` |
 | 1.6.1 | Model instruction framework: roles, templates, response formats | E | 2 | done | `prompts/rag-answer.yaml` `src/genai_platform/domain/answers.py` `tests/contract/test_prompt_registry_contract.py` `tests/test_rag_units.py` |
 | 1.6.2 | Context-maintaining conversations: history, clarification, intent | E | 2 | done | `src/genai_platform/application/rag.py` `src/genai_platform/infrastructure/local/conversations.py` `src/genai_platform/infrastructure/aws/dynamodb.py` `tests/contract/test_conversation_store_contract.py` `tests/oracle/test_api.py` |
 | 1.6.3 | Prompt governance: versioned templates, approvals, usage audit | E | 2 | done | `prompts/query-planner.yaml` `.github/CODEOWNERS` `src/genai_platform/infrastructure/local/prompts.py` `src/genai_platform/infrastructure/aws/bedrock.py` `tests/contract/test_prompt_registry_contract.py` `tests/test_rag_units.py` |
 | 1.6.4 | Prompt quality assurance: output verification, regression tests | E | 7 | planned |  |
 | 1.6.5 | Iterative prompt refinement: structured inputs, chain-of-thought, feedback loops | E | 7 | planned |  |
-| 1.6.6 | Complex prompt systems: chains, conditional branching, pre/post-processing | E | 4 | planned |  |
+| 1.6.6 | Complex prompt systems: chains, conditional branching, pre/post-processing | E | 4 | done | `src/genai_platform/application/agents.py` `prompts/finding-extract.yaml` `tests/oracle/test_agent_logic.py` |
 
 ## Domain 2 – Implementation and Integration (26%)
 
 | ID | Skill | Level | Slice | Status | Evidence |
 |---|---|---|---|---|---|
-| 2.1.1 | Agents with memory and state (Strands Agents, Agent Squad, MCP) | E | 4 | planned |  |
-| 2.1.2 | Multi-step problem solving with ReAct | E | 4 | planned |  |
-| 2.1.3 | Safeguarded workflows: stopping conditions, timeouts, resource boundaries | E | 4 | planned |  |
-| 2.1.4 | Model coordination: specialized models, ensembles, aggregation | E | 4 | planned |  |
-| 2.1.5 | Human-in-the-loop review and approval | E | 4 | planned |  |
-| 2.1.6 | Reliable tool integrations: standard definitions, parameter validation, error handling | E | 4 | planned |  |
-| 2.1.7 | MCP servers: stateless on Lambda, complex on ECS, MCP clients | E | 4 | planned |  |
+| 2.1.1 | Agents with memory and state (Strands Agents, Agent Squad, MCP) | E | 4 | done | `src/genai_platform/infrastructure/strands_runtime.py` `src/genai_platform/infrastructure/local/agents.py` `src/genai_platform/infrastructure/aws/agents.py` `tests/oracle/test_agent_runtime.py` |
+| 2.1.2 | Multi-step problem solving with ReAct | E | 4 | done | `src/genai_platform/infrastructure/strands_runtime.py` `tests/oracle/test_agent_runtime.py` `evals/reports/slice-04/demo-transcript.md` |
+| 2.1.3 | Safeguarded workflows: stopping conditions, timeouts, resource boundaries | E | 4 | done | `src/genai_platform/domain/agents.py` `src/genai_platform/infrastructure/strands_runtime.py` `tests/oracle/test_agent_runtime.py` `evals/reports/slice-04/oracle-mutations.md` |
+| 2.1.4 | Model coordination: specialized models, ensembles, aggregation | E | 4 | done | `src/genai_platform/domain/agents.py` `src/genai_platform/application/agents.py` `tests/oracle/test_agent_logic.py` |
+| 2.1.5 | Human-in-the-loop review and approval | E | 4 | done | `src/genai_platform/application/reviews.py` `src/genai_platform/infrastructure/strands_runtime.py` `tests/oracle/test_agent_runtime.py` `tests/oracle/test_reviews_api.py` `apps/web/src/Reviews.test.tsx` `apps/web/e2e/slice-04.spec.ts` |
+| 2.1.6 | Reliable tool integrations: standard definitions, parameter validation, error handling | E | 4 | done | `src/genai_platform/presentation/mcp/enterprise_tools.py` `src/genai_platform/infrastructure/legacy.py` `tests/oracle/test_mcp_protocol.py` `tests/oracle/test_legacy_integration.py` |
+| 2.1.7 | MCP servers: stateless on Lambda, complex on ECS, MCP clients | E | 4 | done | `src/genai_platform/presentation/mcp/__init__.py` `src/genai_platform/presentation/mcp/docs_search.py` `src/genai_platform/presentation/mcp/enterprise_tools.py` `docs/mcp-servers.md` `tests/oracle/test_mcp_protocol.py` |
 | 2.2.1 | FM deployment options: on-demand, provisioned throughput, SageMaker endpoints | I | 9 | planned |  |
 | 2.2.2 | LLM deployment challenges: GPU, memory and token capacity in containers | D | 10 | planned |  |
 | 2.2.3 | Deployment optimization: smaller models, API-based model cascading | E | 5 | planned |  |
-| 2.3.1 | Enterprise connectivity: legacy APIs, event-driven loose coupling | E | 4 | planned |  |
-| 2.3.2 | GenAI added to existing apps: webhooks, EventBridge integrations | E | 4 | planned |  |
+| 2.3.1 | Enterprise connectivity: legacy APIs, event-driven loose coupling | E | 4 | done | `tools/legacy_mock/app.py` `src/genai_platform/infrastructure/legacy.py` `tests/oracle/test_legacy_integration.py` |
+| 2.3.2 | GenAI added to existing apps: webhooks, EventBridge integrations | E | 4 | done | `src/genai_platform/infrastructure/aws/events.py` `src/genai_platform/infrastructure/local/events.py` `src/genai_platform/presentation/api/app.py` `tests/oracle/test_legacy_integration.py` `tests/oracle/test_reviews_api.py` |
 | 2.3.3 | Secure access: identity federation, RBAC for models and data, least privilege | E | 5 | planned |  |
 | 2.3.4 | Cross-environment compliance: Outposts, Wavelength, on-premises routing | D | 10 | planned |  |
 | 2.3.5 | CI/CD and GenAI gateway: tests, security scans, rollback, central abstraction | E | 5 | planned |  |
@@ -73,7 +73,7 @@ Skill descriptions are short paraphrases; the official wording is in the guide.
 | 2.5.2 | Accessible AI interfaces: UI components, OpenAPI | E | 2 | done | `apps/web/src/App.tsx` `apps/web/src/App.test.tsx` `apps/web/e2e/slice-02.spec.ts` `apps/web/DESIGN.md` `docs/openapi.json` |
 | 2.5.3 | Business system enhancement: document processing, Bedrock Data Automation | E | 1 | done | `src/genai_platform/infrastructure/aws/textract.py` `src/genai_platform/infrastructure/local/docling.py` `tests/contract/test_parser_contract.py` `tests/test_ingestion_units.py` |
 | 2.5.4 | Developer productivity with Amazon Q Developer | D | 10 | planned |  |
-| 2.5.5 | Advanced GenAI apps: agent orchestration, prompt chaining | E | 4 | planned |  |
+| 2.5.5 | Advanced GenAI apps: agent orchestration, prompt chaining | E | 4 | done | `src/genai_platform/infrastructure/strands_runtime.py` `src/genai_platform/application/agents.py` `tests/oracle/test_agent_runtime.py` `evals/reports/slice-04/demo-transcript.md` |
 | 2.5.6 | Troubleshooting with log queries and FM call tracing | E | 6 | planned |  |
 
 ## Domain 3 – AI Safety, Security, and Governance (20%)
