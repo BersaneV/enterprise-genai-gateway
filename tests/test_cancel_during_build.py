@@ -30,9 +30,12 @@ def test_a_cancel_during_build_stops_the_run_and_releases_both_mcp_clients(
     models = {"supervisor": ScriptedModel([Say("must never be asked")])}
     stopped: list[Any] = []
     real_stop = strands_runtime._stop
-    monkeypatch.setattr(
-        strands_runtime, "_stop", lambda clients: (stopped.extend(clients), real_stop(clients))
-    )
+
+    def spy(clients: list[Any]) -> None:
+        stopped.extend(clients)
+        real_stop(clients)
+
+    monkeypatch.setattr(strands_runtime, "_stop", spy)
     with stack() as s:
         runtime = s.runtime(models)
         built: list[Any] = []
