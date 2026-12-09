@@ -107,7 +107,7 @@ module = [
   "doubles_agents", "oracle.test_agent_runtime", "oracle.test_agent_logic", "oracle.test_mcp_protocol",
   "oracle.test_reviews_api",
 ]
-disable_error_code = ["override", "func-returns-value", "arg-type", "truthy-function"]
+disable_error_code = ["override", "func-returns-value", "arg-type", "truthy-function", "unused-ignore"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "infra/tests"]
