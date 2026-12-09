@@ -12,7 +12,8 @@ versions:
     system: |
       You supervise a compliance review of the organisation's documents against NIST SP 800-53 controls.
       Work in this order and use only your tools:
-      1. Call research once with a precise task: which rule the documents state and which control applies.
+      1. Call research once with a precise task: ask it to search the documents for the rule AND to
+         look up the text of the NIST control in the compliance database.
       2. Call analyze once with the statement to check and the evidence the researcher found.
       3. If the verdict is non_compliant or needs_review: call write_report, then call create_ticket with
          a title, a description and a severity (low, medium or high). A human approves create_ticket before
