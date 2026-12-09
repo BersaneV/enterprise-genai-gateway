@@ -103,7 +103,8 @@ answer says which model answered, why it was chosen and which models were tried 
 
 * **Catalog without restart.** `policies/models.yaml` is re-read when its content changes (an invalid file is ignored and the
   last valid catalog stays); on AWS the same document is an AppConfig profile.
-* **RBAC reuses `policies/access.yaml`.** Roles map to document domains (retrieval drops passages the role may not read;
+* **RBAC reuses `policies/access.yaml`.** Roles map to document domains (a document added through the API has the domain
+  `uploads`, which every listed role may read; retrieval drops passages the role may not read;
   naming such a document in `documents` is a 403) and, new in this slice, text-to-SQL tables map to domains too, so
   `query_compliance_db` and `/v1/sql-answers` refuse a table the role may not read. Models list the roles that may use them.
 * **Local sign-in.** `POST /v1/auth/dev-token` issues a token for a user of `policies/identity.yaml`; the route exists only

@@ -57,8 +57,10 @@ question.
   its deadline is abandoned, not killed.
 * The reviews endpoints require a token and take the verified subject as requester and approver, but the agents' own role
   for the MCP tools is still the single `AGENT_ROLE` of the service, not the caller's.
-* `make e2e` against the real stack for slices 2 and 3 was not re-run after authentication became mandatory; the sign-in on
-  the first 401 is covered by Vitest and by the simulated Playwright spec.
+* The real-stack Playwright journeys of slices 2 and 3 (`make e2e`) pass with authentication on (sign-in on the first 401):
+  5 of 5 runs of the pair after the `uploads` domain was added to `policies/access.yaml` (without it nobody could read what
+  they had just uploaded). One earlier combined run showed an HTTP 500 on the lineage dialog of slice 3 that did not
+  recur in the 5 re-runs; its cause was not found (the lineage route answered 200 for the same answer id afterwards).
 
 ## Pending, for the next slices
 

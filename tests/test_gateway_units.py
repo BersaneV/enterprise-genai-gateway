@@ -36,6 +36,7 @@ from genai_platform.domain.answers import Message
 from genai_platform.domain.identity import Principal
 from genai_platform.domain.models import CatalogError, parse_catalog
 from genai_platform.domain.routing import ModelMetrics, complexity_score
+from genai_platform.infrastructure.local.access import load_access
 from genai_platform.infrastructure.local.catalog import FileModelCatalog
 from genai_platform.infrastructure.local.identity import LocalJwtIdentity
 from genai_platform.infrastructure.local.memory import InMemoryAuditLog
@@ -316,3 +317,12 @@ def test_a_local_token_without_roles_has_none() -> None:
     clock = FakeClock()
     who = LocalJwtIdentity(SECRET, audience=AUDIENCE, clock=clock.now)
     assert who.authenticate(jwt_with(clock, roles=None)).roles == frozenset()
+
+
+def test_a_document_uploaded_through_the_api_is_readable_by_the_roles_of_the_policy() -> None:
+    """The upload route files a document under the `uploads` domain; if no role listed it, nobody
+    could ever read what they just uploaded."""
+    policy = load_access(Path(__file__).resolve().parents[1] / "policies" / "access.yaml")
+    assert policy.allows("employee", "uploads")
+    assert policy.allows("compliance-analyst", "uploads")
+    assert not policy.allows("visitor", "uploads"), "a role the policy does not list reads nothing"
