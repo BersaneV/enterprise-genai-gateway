@@ -19,7 +19,7 @@ REFUSED = {"42501", "25006"}  # insufficient_privilege, read_only_sql_transactio
 
 
 def _default_password() -> str:
-    """The development password only exists when ENV is explicitly `local`; an unset ENV is not local."""
+    """The development password exists only when ENV is explicitly `local` (unset is not local)."""
     if os.environ.get("ENV") != "local":
         raise RuntimeError("READER_DB_PASSWORD must be set unless ENV is explicitly local")
     return "local-reader-only"

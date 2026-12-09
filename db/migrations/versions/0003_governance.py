@@ -30,13 +30,13 @@ def _rows(name: str) -> list[dict[str, str]]:
 
 
 def reader_password() -> str:
-    """The operator's READER_DB_PASSWORD; the development default only when ENV is explicitly local."""
+    """READER_DB_PASSWORD; the development default only when ENV is explicitly local."""
     password = os.environ.get("READER_DB_PASSWORD")
     if password:
         return password
     if os.environ.get("ENV") != "local":
         raise RuntimeError("READER_DB_PASSWORD must be set unless ENV is explicitly local")
-    return "local-reader-only"  # noqa: S105 - development default
+    return "local-reader-only"  # development default
 
 
 def upgrade() -> None:
