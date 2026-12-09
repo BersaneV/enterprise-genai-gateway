@@ -1,5 +1,5 @@
 import { Badge } from '@/components/ui/badge'
-import type { Citation, ConfidenceLabel, Finding, Plan } from '@/lib/api'
+import type { Citation, ConfidenceLabel, Finding, Plan, RouteInfo } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export interface TurnState {
@@ -15,6 +15,9 @@ export interface TurnState {
   clarification: boolean
   prompt: string
   error: string | null
+  errorStatus: number | null // the HTTP status of a refusal: 401, 403 and 429 get their own wording
+  model: string // the model that answered (after any fallback)
+  route: RouteInfo | null
   answerId: string | null
   sentAs: string | null // the question as the model received it (PII masked)
   blocked: boolean
@@ -77,6 +80,39 @@ function AnswerText({ turn, onOpen }: { turn: TurnState; onOpen: (c: Citation) =
           </button>
         ))
       })}
+    </p>
+  )
+}
+
+/** Which model answered and why the gateway chose it; a fallback names the model that failed. */
+function ModelLine({ model, route }: { model: string; route: RouteInfo | null }) {
+  if (!model) return null
+  const fell = route && route.fallbacks.length > 0
+  return (
+    <p className="text-xs text-muted-foreground" aria-label="Model used">
+      <span className="font-medium text-foreground/80">Answered by </span>
+      <span className="font-mono">{model}</span>
+      {route && <span> · {route.reason}</span>}
+      {fell && <span> · fell back from {route.selected}</span>}
+    </p>
+  )
+}
+
+/** A refusal is not a failure to retry: say what was refused and, for a limit, when it ends. */
+function Problem({ turn }: { turn: TurnState }) {
+  const lead =
+    turn.errorStatus === 403
+      ? 'Not allowed'
+      : turn.errorStatus === 429
+        ? 'Limit reached'
+        : turn.errorStatus === 401
+          ? 'Sign-in required'
+          : 'Something went wrong'
+  // a refusal names its own remedy (the limit says when it ends); only a failure invites a retry
+  const retry = turn.errorStatus === 401 || turn.errorStatus === 403 || turn.errorStatus === 429 ? '' : ' Try again.'
+  return (
+    <p role="alert" className="rounded-md border border-pencil/40 bg-pencil/8 px-3 py-2 text-sm text-pencil">
+      {lead}: {turn.error}.{retry}
     </p>
   )
 }
@@ -158,11 +194,7 @@ export function Turn({
       )}
       {turn.plan && !turn.clarification && !turn.blocked && <Reasoning plan={turn.plan} />}
       {turn.text && <AnswerText turn={turn} onOpen={onOpen} />}
-      {turn.status === 'error' && (
-        <p role="alert" className="rounded-md border border-pencil/40 bg-pencil/8 px-3 py-2 text-sm text-pencil">
-          Something went wrong: {turn.error}. Try again.
-        </p>
-      )}
+      {turn.status === 'error' && <Problem turn={turn} />}
       {turn.status === 'done' && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {turn.blocked ? (
@@ -192,6 +224,7 @@ export function Turn({
           )}
         </div>
       )}
+      {turn.status === 'done' && <ModelLine model={turn.model} route={turn.route} />}
       {turn.status === 'done' && <Findings findings={turn.findings} />}
       {turn.citations.length > 0 && turn.grounded && <SourceList turn={turn} onOpen={onOpen} />}
     </article>
