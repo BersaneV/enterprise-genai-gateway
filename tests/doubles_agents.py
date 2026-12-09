@@ -166,7 +166,11 @@ def bedrock_wire(session: Any, steps: Sequence[Step], *, usage: tuple[int, int] 
         step = queue.pop(0)
         frames = b""
         for event in _stream_events(step, len(requests), usage):
-            (name, payload), = event.items()
+            ((name, payload),) = event.items()
+            if name == "contentBlockStart" and not payload["start"]:
+                continue  # Bedrock sends no start event for a text block
+            if name.startswith("contentBlock"):
+                payload = {**payload, "contentBlockIndex": 0}
             frames += _frame(name, payload)
         return AWSResponse(request.url, 200, {"content-type": "application/vnd.amazon.eventstream"}, _Raw(frames))
 

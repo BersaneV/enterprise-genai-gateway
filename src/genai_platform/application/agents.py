@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import threading
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from genai_platform.application.ports import (
@@ -306,6 +306,9 @@ class DraftFinding:
 
 # --- the tool gate ---
 
+# Delegation between the agents of a run (agents-as-tools, swarm handoffs): what crosses it was
+# screened where it entered (tool results, the request), so these are audited and trailed only.
+INTERNAL_TOOLS = frozenset({"research", "analyze", "write_report", "handoff_to_agent"})
 _TRAIL_OUTPUT = 2000
 _SHORT = 12  # a value this short cannot carry an instruction; the classifier would only add noise
 
@@ -329,15 +332,29 @@ class ToolGate:
         audit: AuditLog,
         secret: bytes,
         approval_required: Collection[str] = frozenset({"create_ticket"}),
+        internal_tools: Collection[str] = INTERNAL_TOOLS,
     ) -> None:
         self._guard, self._audit, self._secret = guardrails, audit, secret
-        self._approval = frozenset(approval_required)
+        self._approval, self._internal = frozenset(approval_required), frozenset(internal_tools)
         self._trails: dict[str, list[ToolCall]] = {}
         self._lock = threading.Lock()
+
+    def screen_request(self, run_id: str, question: str) -> GateDecision:
+        """The review's own question goes through the input guardrail before any agent sees it."""
+        checked = self._guard.check_input(question)
+        if not checked.allowed:
+            detail = {"question": checked.text}
+            self._audit.record(AuditEvent("request_blocked", run_id, checked.reason, detail))
+            return GateDecision("block", {"question": checked.text}, checked.reason)
+        return GateDecision("allow", {"question": checked.text})
 
     def before(
         self, run_id: str, agent: str, tool: str, arguments: Mapping[str, Any]
     ) -> GateDecision:
+        if tool in self._internal:  # delegation between agents: audited, not screened again
+            internal = {k: v for k, v in arguments.items() if k != APPROVAL_FIELD}
+            self._add(run_id, ToolCall(agent, tool, internal, "running"))
+            return GateDecision("allow", internal)
         clean: dict[str, Any] = {}
         for key, value in arguments.items():
             if key == APPROVAL_FIELD:
@@ -352,12 +369,18 @@ class ToolGate:
         if tool in self._approval:
             self._log(run_id, "tool_approval_requested", agent, tool, clean)
             return GateDecision("approve", clean)
+        self._add(run_id, ToolCall(agent, tool, clean, "running"))  # keeps the order of the calls
         return GateDecision("allow", clean)
 
     def grant(  # noqa: PLR0913, PLR0917
-        self, run_id: str, agent: str, tool: str, arguments: Mapping[str, Any], approval_id: str,
+        self,
+        run_id: str,
+        agent: str,
+        tool: str,
+        arguments: Mapping[str, Any],
+        approval_id: str,
         decided_by: str = "",
-    ) -> dict[str, Any]:  # fmt: skip
+    ) -> dict[str, Any]:
         """The human approved: the arguments plus the token the tool will verify."""
         clean = {k: v for k, v in arguments.items() if k != APPROVAL_FIELD}
         self._log(
@@ -369,12 +392,18 @@ class ToolGate:
             approval_id=approval_id,
             decided_by=decided_by,
         )
+        self._add(run_id, ToolCall(agent, tool, clean, "running"))
         return {**clean, APPROVAL_FIELD: approval_token(self._secret, approval_id, tool, clean)}
 
     def deny(  # noqa: PLR0913, PLR0917
-        self, run_id: str, agent: str, tool: str, arguments: Mapping[str, Any], approval_id: str,
+        self,
+        run_id: str,
+        agent: str,
+        tool: str,
+        arguments: Mapping[str, Any],
+        approval_id: str,
         decided_by: str = "",
-    ) -> None:  # fmt: skip
+    ) -> None:
         clean = {k: v for k, v in arguments.items() if k != APPROVAL_FIELD}
         self._add(run_id, ToolCall(agent, tool, clean, "denied"))
         self._log(
@@ -399,15 +428,15 @@ class ToolGate:
     ) -> str:
         """What the model gets back: the output, or a notice if it carries instructions for it."""
         clean = {k: v for k, v in arguments.items() if k != APPROVAL_FIELD}
-        if ok:
+        if ok and tool not in self._internal:
             checked = self._guard.check_document(output)
             if not checked.allowed:
                 notice = f"[blocked by the content policy: {checked.reason}]"
-                self._add(run_id, ToolCall(agent, tool, clean, "blocked", notice))
+                self._settle(run_id, ToolCall(agent, tool, clean, "blocked", notice))
                 self._log(run_id, "tool_output_blocked", agent, tool, clean, reason=checked.reason)
                 return notice
         status = "ok" if ok else "error"
-        self._add(run_id, ToolCall(agent, tool, clean, status, output[:_TRAIL_OUTPUT]))
+        self._settle(run_id, ToolCall(agent, tool, clean, status, output[:_TRAIL_OUTPUT]))
         self._log(run_id, "tool_call", agent, tool, clean, status=status, output=output[:500])
         return output
 
@@ -428,14 +457,47 @@ class ToolGate:
         self._log(run_id, kind, agent, tool, arguments, reason=reason)
         return GateDecision("block", arguments, reason)
 
+    def settle(self, run_id: str) -> None:
+        """A run is over: calls that never reported back are marked as interrupted."""
+        with self._lock:
+            trail = self._trails.get(run_id, [])
+            for i, call in enumerate(trail):
+                if call.status == "running":
+                    trail[i] = replace(
+                        call, status="error", output="interrupted before it finished"
+                    )
+
     def _add(self, run_id: str, call: ToolCall) -> None:
         with self._lock:
             self._trails.setdefault(run_id, []).append(call)
 
+    def _settle(self, run_id: str, done: ToolCall) -> None:
+        """Replace the placeholder left when the call started (the trail keeps the call order)."""
+        with self._lock:
+            trail = self._trails.setdefault(run_id, [])
+            for i in range(len(trail) - 1, -1, -1):
+                c = trail[i]
+                same = (c.agent, c.tool, dict(c.arguments)) == (
+                    done.agent,
+                    done.tool,
+                    dict(done.arguments),
+                )
+                if c.status == "running" and same:
+                    trail[i] = done
+                    return
+            trail.append(done)
+
     def _log(  # noqa: PLR0913
-        self, run_id: str, kind: str, agent: str, tool: str, arguments: Mapping[str, Any], *,
-        reason: str = "", **detail: Any,
-    ) -> None:  # fmt: skip
+        self,
+        run_id: str,
+        kind: str,
+        agent: str,
+        tool: str,
+        arguments: Mapping[str, Any],
+        *,
+        reason: str = "",
+        **detail: Any,
+    ) -> None:
         self._audit.record(
             AuditEvent(
                 kind,

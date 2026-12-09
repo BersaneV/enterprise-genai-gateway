@@ -28,6 +28,7 @@ class StopReason(StrEnum):
     CANCELLED = "cancelled"
     INTERRUPT = "interrupt"  # paused: a human has to decide
     DENIED = "denied"
+    BLOCKED = "blocked"  # the request itself broke the content policy
     ERROR = "error"
 
 
@@ -35,7 +36,7 @@ class RunStatus(StrEnum):
     RUNNING = "running"
     AWAITING_APPROVAL = "awaiting_approval"
     COMPLETED = "completed"
-    STOPPED = "stopped"  # a limit was reached
+    STOPPED = "stopped"  # a limit was reached or the request was blocked
     DENIED = "denied"
     CANCELLED = "cancelled"
     FAILED = "failed"
