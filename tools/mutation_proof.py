@@ -1,3 +1,4 @@
+# ruff: noqa: E501 - the mutation table reads best one rule per line
 """Proves that the slice 4 oracle bites: each rule is switched off in turn (a text mutation of the
 source) and the tests that guard it must go red. The file is restored afterwards, whatever happens.
 
@@ -10,6 +11,7 @@ Exit code 1 if any mutation survives (its tests stay green).
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
@@ -251,12 +253,22 @@ def run(mutation: Mutation) -> dict[str, object]:
     path.write_text(original.replace(mutation.old, mutation.new), encoding="utf-8")
     try:
         if mutation.web:
-            cmd = f"cd apps/web && npx vitest run {mutation.tests}"
+            cmd, cwd = ["npx", "vitest", "run", *shlex.split(mutation.tests)], ROOT / "apps" / "web"
         else:
-            cmd = f"uv run pytest {mutation.tests} --no-cov -q -p no:cacheprovider"
-        done = subprocess.run(
-            cmd, shell=True, cwd=ROOT, capture_output=True, text=True, timeout=600, check=False
-        )  # noqa: S602
+            cmd = [
+                "uv",
+                "run",
+                "pytest",
+                *shlex.split(mutation.tests),
+                "--no-cov",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+            ]
+            cwd = ROOT
+        done = subprocess.run(  # noqa: S603 - fixed argument lists built above
+            cmd, cwd=cwd, capture_output=True, text=True, timeout=600, check=False
+        )
     finally:
         path.write_text(original, encoding="utf-8")
     tail = (
