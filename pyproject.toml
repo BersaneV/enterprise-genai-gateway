@@ -99,6 +99,16 @@ disable_error_code = ["assignment", "attr-defined"]
 module = ["oracle.test_chunking_properties"]
 disable_error_code = ["arg-type", "return-value"]
 
+[[tool.mypy.overrides]]
+# The slice 4 oracle is frozen at its commit: it types a scripted Strands model loosely (the SDK's
+# Model signatures are generic), passes an httpx client to the mcp SDK (which names its own copy
+# httpx2) and starts threads in comprehensions.
+module = [
+  "doubles_agents", "oracle.test_agent_runtime", "oracle.test_agent_logic", "oracle.test_mcp_protocol",
+  "oracle.test_reviews_api",
+]
+disable_error_code = ["override", "func-returns-value", "arg-type", "truthy-function"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "infra/tests"]
 pythonpath = ["tools", "infra", "tests"]
