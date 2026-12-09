@@ -1,8 +1,9 @@
 # ruff: noqa: E501 - the mutation table reads best one rule per line
-"""Proves that the slice 4 oracle bites: each rule is switched off in turn (a text mutation of the
-source) and the tests that guard it must go red. The file is restored afterwards, whatever happens.
+"""Proves that the oracles bite: each rule is switched off in turn (a text mutation of the source)
+and the tests that guard it must go red. The file is restored afterwards, whatever happens.
+Slice 4 rules first, then the slice 4 review residues, then the slice 5a gateway rules.
 
-    uv run python tools/mutation_proof.py            # all mutations, writes evals/reports/slice-04/
+    uv run python tools/mutation_proof.py            # all mutations, writes evals/reports/slice-05a/
     uv run python tools/mutation_proof.py sql        # only the mutations whose name contains "sql"
 
 Exit code 1 if any mutation survives (its tests stay green).
@@ -27,7 +28,7 @@ ENVIRONMENT = {
     "ENV": "local",
     **os.environ,
 }
-REPORT = ROOT / "evals" / "reports" / "slice-04"
+REPORT = ROOT / "evals" / "reports" / "slice-05a"
 SRC = "src/genai_platform"
 ORACLE = "tests/oracle"
 SQL = f"{ORACLE}/test_sql_session_state.py"
@@ -36,6 +37,9 @@ RUNTIME = f"{ORACLE}/test_agent_runtime.py"
 MCP = f"{ORACLE}/test_mcp_protocol.py"
 LEGACY = f"{ORACLE}/test_legacy_integration.py"
 API = f"{ORACLE}/test_reviews_api.py"
+RESILIENCE = f"{ORACLE}/test_gateway_resilience.py"
+GATEWAY_API = f"{ORACLE}/test_gateway_api.py"
+GW = "tests/test_gateway_"
 
 
 @dataclass(frozen=True)
@@ -342,6 +346,241 @@ MUTATIONS = [
         r"\(([^()]*?)\bfrom\b",
         r"\((.*?)\bfrom\b",
         "tests/test_sql_allowlist_holes.py",
+    ),
+    # --- slice 5a: the gateway ---
+    Mutation(
+        "breaker: never opens",
+        f"{SRC}/domain/resilience.py",
+        "            if self._failures >= self._threshold:",
+        "            if False:",
+        f"{RESILIENCE} -k 'breaker'",
+    ),
+    Mutation(
+        "breaker: half-open lets every call through",
+        f"{SRC}/domain/resilience.py",
+        "            if self._probe_since is None or now - self._probe_since >= self._reset:",
+        "            if True:",
+        f"{RESILIENCE} -k 'breaker'",
+    ),
+    Mutation(
+        "backoff: not exponential",
+        f"{SRC}/domain/resilience.py",
+        "    ceiling = min(cap, base * 2 ** min(attempt, _MAX_DOUBLINGS))",
+        "    ceiling = min(cap, base)",
+        f"{RESILIENCE} -k 'backoff'",
+    ),
+    Mutation(
+        "backoff: no jitter",
+        f"{SRC}/domain/resilience.py",
+        "    return float(ceiling * (1 - jitter * unit))",
+        "    return float(ceiling)",
+        f"{RESILIENCE} -k 'backoff'",
+    ),
+    Mutation(
+        "gateway: no deadline on a model call",
+        f"{SRC}/application/gateway.py",
+        "            return future.result(cfg.call_timeout_ms / 1000)",
+        "            return future.result()",
+        f"{RESILIENCE} -k stalled",
+    ),
+    Mutation(
+        "gateway: an open breaker is still called",
+        f"{SRC}/application/gateway.py",
+        "            if not breaker.allow():",
+        "            if False:",
+        f"{RESILIENCE} -k 'stops_calling'",
+    ),
+    Mutation(
+        "gateway: retries do not wait",
+        f"{SRC}/application/gateway.py",
+        "                if attempt:",
+        "                if False:",
+        f"{RESILIENCE} -k 'backoff'",
+    ),
+    Mutation(
+        "gateway: a fallback may be a model the role may not use",
+        f"{SRC}/application/routing.py",
+        "if m in request.allowed and m != selected)",
+        "if m != selected)",
+        f"{RESILIENCE} -k 'never_a_model'",
+    ),
+    Mutation(
+        "gateway: the token quota is not enforced",
+        f"{SRC}/application/gateway.py",
+        "        if used >= limit.amount:",
+        "        if False:",
+        f"{GATEWAY_API} -k token_quota",
+    ),
+    Mutation(
+        "gateway: the rate limit is not enforced",
+        f"{SRC}/application/gateway.py",
+        "        if count > limit.amount:",
+        "        if False:",
+        f"{GATEWAY_API} -k rate_limit",
+    ),
+    Mutation(
+        "rbac: any model may be named",
+        f"{SRC}/application/gateway.py",
+        "            if model not in allowed:",
+        "            if False:",
+        f"{GATEWAY_API} -k 'model_the_role'",
+    ),
+    Mutation(
+        "rbac: a document the role may not read is served",
+        f"{SRC}/application/rag.py",
+        "            if denied:",
+        "            if False:",
+        f"{GATEWAY_API} -k 'document'",
+    ),
+    Mutation(
+        "rbac: passages are not filtered by role",
+        f"{SRC}/application/rag.py",
+        '        allowed = [h for h in hits if self._access.allows_any(roles, h.metadata.get("domain", ""))]',
+        "        allowed = list(hits)",
+        f"{GATEWAY_API} -k 'passage'",
+    ),
+    Mutation(
+        "rbac: an unmapped table is readable",
+        f"{SRC}/domain/agents.py",
+        "        return domain is not None and self.allows_any(roles, domain)",
+        "        return domain is None or self.allows_any(roles, domain)",
+        f"{GW}sql_rbac.py -k unmapped",
+    ),
+    Mutation(
+        "rbac: text-to-SQL ignores the role",
+        f"{SRC}/application/governance.py",
+        "            self._authorize(sql, roles, subject or answer_id, answer_id)",
+        "            pass",
+        f"{GW}sql_rbac.py",
+    ),
+    Mutation(
+        "rbac: the tools server trusts every caller as an analyst",
+        f"{SRC}/presentation/mcp/enterprise_tools.py",
+        "            role = request.headers.get(ROLE_HEADER, DEFAULT_ROLE) if request else DEFAULT_ROLE",
+        '            role = "compliance-analyst"',
+        f"{GW}sql_rbac.py -k mcp_tool",
+    ),
+    Mutation(
+        "rbac: the runtime stops sending its role to the tools server",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        "            MCPClient(url=self._tools_url, headers={ROLE_HEADER: self._role}),",
+        "            MCPClient(url=self._tools_url),",
+        f"{GW}sql_rbac.py -k runtime_sends",
+    ),
+    Mutation(
+        "routing: content routing never picks the large model",
+        f"{SRC}/application/routing.py",
+        "        complex_ = score >= cfg.complexity_threshold",
+        "        complex_ = False",
+        f"{GATEWAY_API} -k routing_by_content",
+    ),
+    Mutation(
+        "routing: metric routing keeps a model that mostly fails",
+        f"{SRC}/application/routing.py",
+        "            and m.error_rate <= cfg.max_error_rate",
+        "            and True",
+        f"{GATEWAY_API} -k routing_by_metric",
+    ),
+    Mutation(
+        "routing: the answer hides how the model was chosen",
+        f"{SRC}/application/rag.py",
+        '                detail["route"] = asdict(llm.info())',
+        "                pass",
+        f"{GW}units.py -k audit_record",
+    ),
+    Mutation(
+        "catalog: an edited file is not picked up",
+        f"{SRC}/infrastructure/local/catalog.py",
+        "                if hashlib.sha256(raw).hexdigest() != self._digest:",
+        "                if False:",
+        f"{GATEWAY_API} -k 'editing_the_catalog'",
+    ),
+    Mutation(
+        "catalog: a broken file replaces the last good catalog",
+        f"{SRC}/infrastructure/local/catalog.py",
+        "            except (OSError, CatalogError) as error:",
+        "            except OSError as error:",
+        f"{GATEWAY_API} -k 'broken_catalog'",
+    ),
+    Mutation(
+        "catalog: AppConfig failures drop the last good catalog",
+        f"{SRC}/infrastructure/aws/appconfig.py",
+        "                except (ClientError, BotoCoreError, CatalogError) as error:",
+        "                except ClientError as error:",
+        f"{GW}aws_adapters.py -k 'appconfig or invalid_version'",
+    ),
+    Mutation(
+        "auth: the bearer token is not required",
+        f"{SRC}/presentation/api/app.py",
+        "    if identity is not None:\n        app.add_middleware(_Authenticate, identity=identity)",
+        "    if False:\n        app.add_middleware(_Authenticate, identity=identity)",
+        f"{GW}auth_routes.py -k without_a_token",
+    ),
+    Mutation(
+        "auth: an expired token is accepted",
+        f"{SRC}/infrastructure/local/identity.py",
+        '        if claims["exp"] <= self._clock():',
+        "        if False:",
+        f"{GATEWAY_API} -k expired",
+    ),
+    Mutation(
+        "auth: the audience is not checked",
+        f"{SRC}/infrastructure/local/identity.py",
+        '                    "verify_nbf": False,',
+        '                    "verify_nbf": False,\n                    "verify_aud": False,',
+        f"{GATEWAY_API} -k bad_tokens",
+    ),
+    Mutation(
+        "auth: Cognito tokens of another app client are accepted",
+        f"{SRC}/infrastructure/aws/identity.py",
+        "        if audience != self._client_id:",
+        "        if False:",
+        f"{GW}aws_adapters.py -k 'audience or another_pool'",
+    ),
+    Mutation(
+        "auth: Cognito accepts any signing algorithm",
+        f"{SRC}/infrastructure/aws/identity.py",
+        '            if header.get("alg") != "RS256" or not header.get("kid"):',
+        "            if False:",
+        f"{GW}aws_adapters.py -k hmac",
+    ),
+    Mutation(
+        "quota: DynamoDB counters overwrite instead of adding",
+        f"{SRC}/infrastructure/aws/quota.py",
+        'UpdateExpression="ADD #total :a SET #expires = :e"',
+        'UpdateExpression="SET #total = :a, #expires = :e"',
+        f"{GW}aws_adapters.py -k quota_stores_count",
+    ),
+    Mutation(
+        "bedrock: no cross-Region inference profile",
+        f"{SRC}/infrastructure/aws/bedrock.py",
+        "            target = inference_profile_id(model, self._prefix) if self._prefix else model",
+        "            target = model",
+        f"{GW}aws_adapters.py -k inference_profile_on_the_wire",
+    ),
+    Mutation(
+        "web: a refusal invites a retry",
+        "apps/web/src/components/Turn.tsx",
+        "turn.errorStatus === 401 || turn.errorStatus === 403 || turn.errorStatus === 429 ? '' : ' Try again.'",
+        "false ? '' : ' Try again.'",
+        "Gateway",
+        web=True,
+    ),
+    Mutation(
+        "web: the model used is not shown",
+        "apps/web/src/components/Turn.tsx",
+        "{turn.status === 'done' && <ModelLine model={turn.model} route={turn.route} />}",
+        "{false && <ModelLine model={turn.model} route={turn.route} />}",
+        "Gateway",
+        web=True,
+    ),
+    Mutation(
+        "web: no sign-in retry after the first 401",
+        "apps/web/src/lib/auth.ts",
+        "  if (!(await login(session?.user ?? DEFAULT_USER))) return first",
+        "  return first",
+        "Gateway",
+        web=True,
     ),
     Mutation(
         "web: no focus move after a decision",

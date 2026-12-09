@@ -11,19 +11,22 @@ from typing import Any
 
 import httpx
 import pytest
-from doubles_agents import ROOT, FakeRows, RoutedLLM, engine, serve
+from doubles_agents import ROOT, FakeRows, RoutedLLM, engine, serve, stack
+from doubles_agents import models as scripted_models
 from doubles_gateway import SECRET, FakeClock
 from fastapi.testclient import TestClient
 from mcp.client import Client
 from mcp.client.streamable_http import streamable_http_client
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from genai_platform.application.governance import AnswerWithSql
 from genai_platform.application.ports import AccessDeniedError
-from genai_platform.domain.agents import AccessPolicy
+from genai_platform.domain.agents import AccessPolicy, Limits, ReviewTask
 from genai_platform.infrastructure.local.access import load_access
 from genai_platform.infrastructure.local.identity import LocalJwtIdentity
 from genai_platform.infrastructure.local.memory import InMemoryAuditLog
 from genai_platform.infrastructure.local.prompts import YamlPromptRegistry
+from genai_platform.infrastructure.strands_runtime import _stop
 from genai_platform.presentation.api.app import create_app
 from genai_platform.presentation.mcp import asgi
 from genai_platform.presentation.mcp.enterprise_tools import create_enterprise_tools
@@ -153,3 +156,28 @@ def test_the_mcp_tool_applies_the_role_header_and_defaults_to_the_least_privileg
         assert rows.statements == []
         allowed = call(url, "analyst")
         assert not allowed.is_error and allowed.structured_content["sql"] == CONTROLS
+
+
+def test_the_agent_runtime_sends_its_role_to_both_mcp_servers(tmp_path: Path) -> None:
+    """Without the header the tools server would treat the agents as the least privileged role and
+    `query_compliance_db` would refuse every question of the compliance review."""
+    seen: list[str | None] = []
+
+    class Spy:
+        def __init__(self, app: ASGIApp) -> None:
+            self.app = app
+
+        async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+            if scope["type"] == "http":
+                headers = {k.decode(): v.decode() for k, v in scope["headers"]}
+                seen.append(headers.get("x-gateway-role"))
+            await self.app(scope, receive, send)
+
+    answers, _, _ = build(CONTROLS)
+    tools = create_enterprise_tools(sql=answers, tickets=SimpleNamespace(), approval_secret=SECRET)
+    with stack() as s, serve(Spy(asgi(tools))) as base:
+        runtime = s.runtime(scripted_models(), tools_url=base + "/mcp")
+        run = runtime._build(ReviewTask("r1", "s1", "q", Limits()))
+        _stop(run.clients)
+    assert seen, "the tools server was never contacted"
+    assert set(seen) == {"compliance-analyst"}

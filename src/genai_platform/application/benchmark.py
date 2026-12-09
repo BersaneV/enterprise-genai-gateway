@@ -54,6 +54,7 @@ class ModelResult:
     cited: int  # cites the expected passage
     refused: int  # out-of-corpus questions answered with "no evidence"
     out_of_corpus: int
+    blocked: int  # questions the content policy stopped before any model ran (not scored)
     failed: int  # questions the gateway could not answer at all
     call_errors: (
         int  # model calls that failed, retried or not (a planner failure is not a question)
@@ -64,8 +65,13 @@ class ModelResult:
     cost_usd: float  # reference cost of everything measured, at the catalog's reference prices
 
     @property
+    def scored(self) -> int:
+        """In-corpus questions that reached the model."""
+        return self.questions - self.blocked
+
+    @property
     def quality(self) -> float:
-        return self.correct / max(self.questions, 1)
+        return self.correct / max(self.scored, 1)
 
     @property
     def p50(self) -> float:
@@ -150,7 +156,7 @@ class RunBenchmark:
         self, tier: str, model: str, cases: Sequence[GoldenCase], ooc: Sequence[str],
         progress: Callable[[str], None],
     ) -> ModelResult:  # fmt: skip
-        correct = cited = failed = refused = 0
+        correct = cited = failed = refused = blocked = 0
         latencies: list[float] = []
         for n, case in enumerate(cases, 1):
             seconds, answer = self._ask(model, case.query)
@@ -158,6 +164,10 @@ class RunBenchmark:
             latencies.append(seconds)
             if answer is None:
                 failed += 1
+                continue
+            if answer.blocked:  # a policy refusal never reaches the model: nothing to score
+                blocked += 1
+                latencies.pop()
                 continue
             hit = any(c.doc_id == case.uri and case.expected in c.text for c in answer.citations)
             cited += hit
@@ -173,6 +183,6 @@ class RunBenchmark:
         errors = round(seen.samples * seen.error_rate) if seen else 0
         spec = self._catalog.current().models[model]
         return ModelResult(
-            model, tier, len(cases), correct, cited, refused, len(ooc), failed, errors,
+            model, tier, len(cases), correct, cited, refused, len(ooc), blocked, failed, errors,
             tuple(latencies), tokens[0], tokens[1], spec.cost(*tokens),
         )  # fmt: skip

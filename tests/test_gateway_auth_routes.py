@@ -139,3 +139,18 @@ def test_a_gateway_without_an_identity_provider_is_refused(tmp_path: Path) -> No
 def test_a_signing_secret_shorter_than_the_hash_is_refused() -> None:
     with pytest.raises(ValueError, match="32 bytes"):
         LocalJwtIdentity(b"short", audience="a")
+
+
+def test_a_document_refusal_found_while_streaming_is_an_error_event_not_an_internal_error(
+    tmp_path: Path,
+) -> None:
+    api = gateway_app(tmp_path)
+    payload = {"question": "How long are payroll records retained before they are destroyed?",
+               "documents": ["files/policies/payroll-retention.md"]}  # fmt: skip
+    with api.client.stream(
+        "POST", "/v1/answers/stream", json=payload, headers=api.token()
+    ) as response:
+        text = response.read().decode()
+    assert "event: error" in text
+    assert "not allowed: document 'files/policies/payroll-retention.md' is not available" in text
+    assert "internal error" not in text

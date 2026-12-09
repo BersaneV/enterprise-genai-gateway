@@ -1,0 +1,14 @@
+{
+  "scenario": "09-rate-limit-second",
+  "claim": "the second one is a 429 with Retry-After",
+  "user": "caio",
+  "request": {
+    "question": "How long are security audit logs retained?"
+  },
+  "status": 429,
+  "ok": true,
+  "retry_after": "1401",
+  "response": {
+    "detail": "rate limit exceeded: 1 requests per 3600 s; retry in 1401 s"
+  }
+}

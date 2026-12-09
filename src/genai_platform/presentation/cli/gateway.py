@@ -47,23 +47,25 @@ def bench_markdown(
         "Each model answered the same questions through the gateway (retrieval and prompts are",
         "identical, only the model changes). **Quality** is the share of in-corpus questions whose",
         "answer is grounded, cites the passage the golden case expects and carries a `[n]` source",
-        "marker; it does not judge the prose. **Cost** applies the *illustrative* reference prices",
-        "of `policies/models.yaml` to the tokens the models reported (local models are not",
-        "billed).",
-        "Latency is the whole RAG answer (plan call + answer call) on this machine, model loaded.",
+        "marker (questions the content policy blocks before any model runs are not scored); it",
+        "does not judge the prose. **Cost** applies the *illustrative* reference prices of",
+        "`policies/models.yaml` to the tokens the models reported (local models are not billed).",
+        "Latency is the whole RAG answer (plan call + answer call) on this machine; the first",
+        "question of each model also pays for loading it into memory.",
         "",
         "| Model | Tier | Quality | Cited | Refused out-of-corpus | p50 s | p95 s |"
-        " Tokens in / out per question | Ref. cost per 1k questions (USD) | Failed | Call errors |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        " Tokens in / out per question | Ref. cost per 1k questions (USD) | Blocked by policy |"
+        " Failed | Call errors |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         asked = max(r.questions + r.out_of_corpus, 1)
         lines.append(
-            f"| `{r.model}` | {r.tier} | {r.correct}/{r.questions} ({r.quality:.0%}) |"
-            f" {r.cited}/{r.questions} | {r.refused}/{r.out_of_corpus} |"
+            f"| `{r.model}` | {r.tier} | {r.correct}/{r.scored} ({r.quality:.0%}) |"
+            f" {r.cited}/{r.scored} | {r.refused}/{r.out_of_corpus} |"
             f" {r.p50:.1f} | {r.p95:.1f} |"
             f" {r.input_tokens / asked:.0f} / {r.output_tokens / asked:.0f} |"
-            f" {r.cost_per_1k_questions:.3f} | {r.failed} | {r.call_errors} |"
+            f" {r.cost_per_1k_questions:.3f} | {r.blocked} | {r.failed} | {r.call_errors} |"
         )
     lines += [
         "",
@@ -99,6 +101,7 @@ def bench_json(results: Sequence[ModelResult], routing: RoutingCheck, today: str
                 "cited": r.cited,
                 "refused": r.refused,
                 "out_of_corpus": r.out_of_corpus,
+                "blocked": r.blocked,
                 "failed": r.failed,
                 "call_errors": r.call_errors,
                 "p50_s": round(r.p50, 2),
@@ -394,7 +397,10 @@ def demo_main(
     ]
     for r in results:
         resp = r["response"]
-        why = (resp.get("route") or {}).get("reason") or resp.get("detail", "")
+        route = resp.get("route") or {}
+        why = route.get("reason") or resp.get("detail", "")
+        if route.get("fallbacks"):
+            why += f" (fell back from {route['selected']}, tried {', '.join(route['fallbacks'])})"
         lines.append(
             f"| {r['scenario']} | {r['claim']} | {r['user']} | {r['status']} |"
             f" {resp.get('model', '')}"

@@ -17,9 +17,12 @@ tests (`tests/oracle/test_mcp_protocol.py`), including a call answered by a seco
 
 ## Trust boundaries
 
-* The caller's role reaches `docs-search` in the `x-gateway-role` header and defaults to the least privileged
-  role; `policies/access.yaml` lists which document domains each role may read. The header stands in for a
-  verified identity claim: production authentication is out of scope.
+* The caller's role reaches both servers in the `x-gateway-role` header and defaults to the least privileged
+  role; `policies/access.yaml` lists which document domains each role may read and which domain each
+  text-to-SQL table belongs to, so `query_compliance_db` refuses (and audits) a table the role may not read.
+  The agent runtime sends one configured role (`AGENT_ROLE`) to both. On the HTTP API the roles come from the
+  verified JWT instead (slice 5a); on these two servers the header remains a stand-in for an identity claim,
+  because the agents reach them from inside the platform.
 * `create_ticket` runs only with an `approval_token` the platform issues after a human approves, an HMAC over
   the tool name and the exact arguments (`domain/agents.py`). A changed argument, a forged token or a missing
   one is refused by the server itself, so a prompt-injected agent cannot skip the approval step. The token's

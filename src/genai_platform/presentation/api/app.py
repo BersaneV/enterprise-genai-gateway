@@ -313,6 +313,8 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
                         yield ServerSentEvent(
                             event="done", data=AnswerOut.of(final, cid, model, route)
                         )
+        except AccessDeniedError as error:  # found while retrieving: the stream has started already
+            yield ServerSentEvent(event="error", data=ErrorOut(detail=f"not allowed: {error}"))
         except LLMTimeoutError as error:
             yield ServerSentEvent(event="error", data=ErrorOut(detail=f"model timed out: {error}"))
         except LLMError as error:
