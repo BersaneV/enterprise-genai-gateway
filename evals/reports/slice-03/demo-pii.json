@@ -1,5 +1,5 @@
 {
-  "answer_id": "652a68748733464395fed05ad253564c",
+  "answer_id": "a3a47fd015074a3fbbdba860e7552672",
   "question": "My email is <EMAIL>. Who do we notify within one hour of a SEV-1 customer data breach?",
   "blocked": false,
   "findings": [
@@ -33,7 +33,7 @@
         "version": "5.2",
         "entities": "",
         "media_type": "text/markdown",
-        "content_hash": "<PERSON>"
+        "content_hash": "d53176032231cc905fb31de7402328080ca5a605a857586c117e3d6629180c7d"
       }
     },
     {
@@ -49,7 +49,7 @@
         "version": "5.2",
         "entities": "",
         "media_type": "text/markdown",
-        "content_hash": "<PERSON>"
+        "content_hash": "d53176032231cc905fb31de7402328080ca5a605a857586c117e3d6629180c7d"
       }
     }
   ],
@@ -63,6 +63,6 @@
     "sub_questions": []
   },
   "prompt": "rag-answer@1.0.0",
-  "conversation_id": "ff4d2239766847ae87fc6123b47f0d74",
+  "conversation_id": "ecd063bce82d431e84019248c62784f2",
   "model": "qwen3.5:4b"
 }

@@ -1,10 +1,10 @@
 {
-  "answer_id": "9ffac2477dd6410089246e24295809b1",
-  "created_at": "2026-12-08T23:43:17.061366Z",
+  "answer_id": "4f87efe1b5a54e77819fb5d624515393",
+  "created_at": "2026-12-09T12:30:00.352384Z",
   "question": "Who do we notify within one hour of a SEV-1 customer data breach?",
   "prompt": "rag-answer@1.0.0",
   "model": "qwen3.5:4b",
-  "policy": "guardrails@1.0.0",
+  "policy": "guardrails@1.1.0",
   "grounded": true,
   "blocked": false,
   "links": [
@@ -36,12 +36,12 @@
     {
       "kind": "output_blocked",
       "reason": "ungrounded: lexical overlap",
-      "at": "2026-12-08T23:43:17.058719Z"
+      "at": "2026-12-09T12:30:00.345187Z"
     },
     {
       "kind": "answer",
       "reason": "",
-      "at": "2026-12-08T23:43:17.061366Z"
+      "at": "2026-12-09T12:30:00.352384Z"
     }
   ]
 }
