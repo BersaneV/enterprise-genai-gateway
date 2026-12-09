@@ -45,7 +45,8 @@ def test_every_route_but_the_health_check_needs_a_valid_token(tmp_path: Path) ->
     assert api.client.get("/healthz").status_code == 200
     for method, url in [("post", "/v1/answers"), ("post", "/v1/answers/stream"), ("post", "/v1/answer-jobs"),
                         ("get", "/v1/approvals"), ("post", "/v1/sql-answers"), ("post", "/v1/reviews")]:  # fmt: skip
-        response = getattr(api.client, method)(url, json={"question": PASSWORDS})
+        kwargs = {"json": {"question": PASSWORDS}} if method == "post" else {}
+        response = getattr(api.client, method)(url, **kwargs)
         assert response.status_code == 401, url
         assert response.headers["www-authenticate"] == "Bearer"
         assert "token" in response.json()["detail"].lower()
