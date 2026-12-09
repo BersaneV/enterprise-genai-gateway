@@ -7,6 +7,7 @@ CDK_VERSION := 2.1149.0
 CHECKOV_VERSION := 3.4.14
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo docker-compose)
 MODELS := qwen3.5:4b gpt-oss:20b qwen3-embedding:0.6b qwen3-vl:4b mxbai-embed-large:latest
+export ENV ?= local  # the development password of the reader role exists only when ENV is explicitly local
 export DATABASE_URL ?= postgresql://genai:local-dev-only@127.0.0.1:5432/genai
 
 help: ## List targets
