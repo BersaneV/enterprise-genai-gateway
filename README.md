@@ -48,6 +48,35 @@ dropped from the index. Each port has a local and an AWS adapter that pass the s
 The corpus in `data/corpus/` is NIST SP 800-53 Rev. 5 (public domain) plus internal policies of a fictitious company
 with invented PII; provenance in [`data/corpus/SOURCES.md`](data/corpus/SOURCES.md).
 
+## Agents and MCP (slice 4)
+
+A **compliance review**: a supervisor agent delegates to a researcher, a compliance analyst and a writer
+(agents-as-tools on [Strands Agents](https://github.com/strands-agents), the same specialists also run as a
+Graph with a conditional edge or as a Swarm). The researcher searches the corpus and the compliance database
+through two MCP servers, the analyst classifies the finding by a **vote of several models**, the writer drafts
+it with a prompt chain that branches on the verdict, and the supervisor may propose a ticket in the legacy
+system. **Nothing is created until a person approves**: the run pauses on a Strands interrupt, the approval
+screen lists what is about to happen, and `create_ticket` itself refuses to run without a token bound to the
+exact approved arguments. A "no" ends the run with no effect.
+
+| Piece | Where |
+|---|---|
+| `AgentRuntime` port and the review use cases | `application/ports.py`, `application/reviews.py`, `application/agents.py` |
+| Strands runtime (Ollama locally, Bedrock on AWS, sessions in files or S3) | `infrastructure/strands_runtime.py`, `infrastructure/{local,aws}/agents.py` |
+| MCP servers (mcp 2.3, stateless streamable HTTP) | `presentation/mcp/` (`docs-search` for Lambda, `enterprise-tools` for ECS) |
+| Legacy ticket mock (slow, flaky, signed webhooks) and its client | `tools/legacy_mock/`, `infrastructure/legacy.py` |
+| Limits with stop reasons (turns, tokens, time, nodes, handoffs) and cancellation | `domain/agents.py`, `infrastructure/strands_runtime.py` |
+
+Run it with the real models (needs `make up`, `make models` and `make demo-ingest`):
+
+```bash
+make demo-agents ATTEMPTS=3   # approve and deny paths; transcript and success rates in evals/reports/slice-04/
+```
+
+Every tool call of every agent passes the guardrails and is audited; `tools/mutation_proof.py` switches each rule
+off in turn and shows its tests going red (`evals/reports/slice-04/oracle-mutations.md`). Reviews and pending
+approvals live in process memory (a restart loses a paused run); the audit log keeps the permanent record.
+
 ## Architecture
 
 Clean architecture; dependencies point inward and CI fails on any violation (`make arch`).

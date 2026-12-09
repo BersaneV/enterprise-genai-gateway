@@ -1,0 +1,299 @@
+"""Proves that the slice 4 oracle bites: each rule is switched off in turn (a text mutation of the
+source) and the tests that guard it must go red. The file is restored afterwards, whatever happens.
+
+    uv run python tools/mutation_proof.py            # all mutations, writes evals/reports/slice-04/
+    uv run python tools/mutation_proof.py sql        # only the mutations whose name contains "sql"
+
+Exit code 1 if any mutation survives (its tests stay green).
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from dataclasses import asdict, dataclass
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REPORT = ROOT / "evals" / "reports" / "slice-04"
+SRC = "src/genai_platform"
+ORACLE = "tests/oracle"
+SQL = f"{ORACLE}/test_sql_session_state.py"
+LOGIC = f"{ORACLE}/test_agent_logic.py"
+RUNTIME = f"{ORACLE}/test_agent_runtime.py"
+MCP = f"{ORACLE}/test_mcp_protocol.py"
+LEGACY = f"{ORACLE}/test_legacy_integration.py"
+API = f"{ORACLE}/test_reviews_api.py"
+
+
+@dataclass(frozen=True)
+class Mutation:
+    name: str
+    file: str
+    old: str
+    new: str
+    tests: str  # pytest arguments
+    web: bool = False
+
+
+MUTATIONS = [
+    Mutation(
+        "sql: function allowlist off",
+        f"{SRC}/domain/sql.py",
+        "if name not in _NOT_CALLS and name not in SAFE_FUNCTIONS:",
+        "if False:",
+        f"{SQL} -k functions_that_change",
+    ),
+    Mutation(
+        "sql: connection not reset",
+        f"{SRC}/infrastructure/local/sql.py",
+        '        db.run("DISCARD ALL")',
+        "        pass",
+        f"{SQL} -k 'comes_back_clean or advisory_locks'",
+    ),
+    Mutation(
+        "env: unset ENV counts as local (executor)",
+        f"{SRC}/infrastructure/local/sql.py",
+        'os.environ.get("ENV") != "local"',
+        "False",
+        f"{SQL} -k default_reader_password",
+    ),
+    Mutation(
+        "env: unset ENV counts as local (migration)",
+        "db/migrations/versions/0003_governance.py",
+        'os.environ.get("ENV") != "local"',
+        "False",
+        f"{SQL} -k migration_refuses",
+    ),
+    Mutation(
+        "mcp: create_ticket ignores the approval token",
+        f"{SRC}/presentation/mcp/enterprise_tools.py",
+        'if not verify_approval_token(approval_secret, approval_token, "create_ticket", arguments):',
+        "if False:",
+        f"{MCP} -k 'refuses_to_run or covers_exactly'",
+    ),
+    Mutation(
+        "mcp: docs-search not stateless",
+        f"{SRC}/presentation/mcp/__init__.py",
+        "stateless_http=True",
+        "stateless_http=False",
+        f"{MCP} -k stateless",
+    ),
+    Mutation(
+        "gate: input guardrail off",
+        f"{SRC}/application/agents.py",
+        "                if not checked.allowed:\n                    return self._blocked(",
+        "                if False:\n                    return self._blocked(",
+        f"{LOGIC} -k 'injection_in_the_arguments' {RUNTIME} -k injected_tool_call",
+    ),
+    Mutation(
+        "gate: tool output guardrail off",
+        f"{SRC}/application/agents.py",
+        "if ok and tool not in self._internal:",
+        "if False:",
+        f"{LOGIC} -k poisoned_tool_result",
+    ),
+    Mutation(
+        "gate: model-supplied approval token kept",
+        f"{SRC}/application/agents.py",
+        "            if key == APPROVAL_FIELD:\n                continue  # a model cannot present its own approval\n",
+        "",
+        f"{RUNTIME} -k forged",
+    ),
+    Mutation(
+        "search: RBAC off",
+        f"{SRC}/application/agents.py",
+        "if not self._access.allows(role, domain):",
+        "if False:",
+        f"{LOGIC} -k 'only_what_the_role' {MCP} -k filtered_by_role",
+    ),
+    Mutation(
+        "ensemble: tie goes to the least severe",
+        f"{SRC}/domain/agents.py",
+        "key=_SEVERITY.__getitem__",
+        "key=lambda lb: -_SEVERITY[lb]",
+        f"{LOGIC} -k tie",
+    ),
+    Mutation(
+        "chain: no conditional branch",
+        f"{SRC}/application/agents.py",
+        "lambda _out: branch",
+        'lambda _out: "ticket"',
+        f"{LOGIC} -k deviates",
+    ),
+    Mutation(
+        "runtime: no human pause",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        'answer = event.interrupt("approval", reason=reason)',
+        'answer = {"approved": True}',
+        f"{RUNTIME} -k 'expected_tools or contract_approval'",
+    ),
+    Mutation(
+        "runtime: a denial does not end the run",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        "            run.signal.set()  # a denial ends",
+        "            pass  # a denial ends",
+        f"{RUNTIME} -k denying",
+    ),
+    Mutation(
+        "limit: turns ignored",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        '"turns": limits.turns',
+        '"turns": 10**6',
+        f"{RUNTIME} -k turn_limit",
+    ),
+    Mutation(
+        "limit: tokens ignored",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        '"total_tokens": limits.total_tokens',
+        '"total_tokens": 10**9',
+        f"{RUNTIME} -k token_limit",
+    ),
+    Mutation(
+        "limit: timer never starts",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        "                timer.start()",
+        "                pass",
+        f"{RUNTIME} -k time_limit_stops_a_run",
+    ),
+    Mutation(
+        "limit: graph node limit ignored",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        "builder.set_max_node_executions(limits.nodes)",
+        "pass",
+        f"{RUNTIME} -k node_limit",
+    ),
+    Mutation(
+        "limit: graph time limit ignored",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        "builder.set_execution_timeout(limits.timeout_seconds)",
+        "pass",
+        f"{RUNTIME} -k time_limit_stops_the_graph",
+    ),
+    Mutation(
+        "limit: swarm handoff limit ignored",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        "max_handoffs=limits.handoffs",
+        "max_handoffs=10**6",
+        f"{RUNTIME} -k handoff_limit",
+    ),
+    Mutation(
+        "cancel: agents are not cancelled",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        "        run.signal.set()\n        for agent in list(run.agents.values()):\n            agent.cancel()\n        if not run.executing",
+        "        if not run.executing",
+        f"{RUNTIME} -k cancelled_from_another_thread",
+    ),
+    Mutation(
+        "graph: the writer always runs",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        "is not Label.COMPLIANT",
+        "is not None",
+        f"{RUNTIME} -k graph_runs_the_pipeline",
+    ),
+    Mutation(
+        "memory: no session manager",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        'extra["session_manager"] = self._sessions(task.session_id)',
+        "pass",
+        f"{RUNTIME} -k session_remembers",
+    ),
+    Mutation(
+        "legacy: no idempotency key",
+        f"{SRC}/infrastructure/legacy.py",
+        '"Idempotency-Key": idempotency_key',
+        '"X-Unused": idempotency_key',
+        f"{LEGACY} -k 'never_duplicates or exactly_once or once_per'",
+    ),
+    Mutation(
+        "legacy: no retry",
+        f"{SRC}/infrastructure/legacy.py",
+        "for attempt in range(1, self._attempts + 1):",
+        "for attempt in range(1, 2):",
+        f"{LEGACY} -k 'transient or recovers'",
+    ),
+    Mutation(
+        "reviews: an approval can be decided twice",
+        f"{SRC}/application/reviews.py",
+        'if approval.status != "pending":',
+        "if False:",
+        f"{LOGIC} -k decided_exactly_once",
+    ),
+    Mutation(
+        "api: webhook signature not checked",
+        f"{SRC}/presentation/api/app.py",
+        "        if not verify_webhook_signature(",
+        "        if False and not verify_webhook_signature(",
+        f"{API} -k webhooks_need",
+    ),
+    Mutation(
+        "web: the approver name is optional",
+        "apps/web/src/components/Reviews.tsx",
+        "    if (!name.trim()) {",
+        "    if (false) {",
+        "Reviews",
+        web=True,
+    ),
+]
+
+
+def run(mutation: Mutation) -> dict[str, object]:
+    path = ROOT / mutation.file
+    original = path.read_text(encoding="utf-8")
+    if original.count(mutation.old) != 1:
+        return {
+            **asdict(mutation),
+            "result": "ERROR",
+            "detail": f"pattern found {original.count(mutation.old)} times",
+        }
+    path.write_text(original.replace(mutation.old, mutation.new), encoding="utf-8")
+    try:
+        if mutation.web:
+            cmd = f"cd apps/web && npx vitest run {mutation.tests}"
+        else:
+            cmd = f"uv run pytest {mutation.tests} --no-cov -q -p no:cacheprovider"
+        done = subprocess.run(
+            cmd, shell=True, cwd=ROOT, capture_output=True, text=True, timeout=600, check=False
+        )  # noqa: S602
+    finally:
+        path.write_text(original, encoding="utf-8")
+    tail = (
+        (done.stdout + done.stderr).strip().splitlines()[-1]
+        if (done.stdout + done.stderr).strip()
+        else ""
+    )
+    return {
+        **asdict(mutation),
+        "result": "red" if done.returncode != 0 else "SURVIVED",
+        "detail": tail,
+    }
+
+
+def main(argv: list[str]) -> int:
+    chosen = [m for m in MUTATIONS if not argv or any(a in m.name for a in argv)]
+    results = []
+    for m in chosen:
+        r = run(m)
+        results.append(r)
+        print(f"{r['result']:9} {m.name}  [{r['detail']}]", flush=True)
+    if not argv:
+        REPORT.mkdir(parents=True, exist_ok=True)
+        (REPORT / "oracle-mutations.json").write_text(
+            json.dumps({"date": date.today().isoformat(), "results": results}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        lines = [
+            "# Oracle bites: each rule switched off, its tests must fail\n",
+            f"Generated by `tools/mutation_proof.py` on {date.today().isoformat()}.\n",
+            "| Rule switched off | Result | Last line of the test run |",
+            "|---|---|---|",
+        ]
+        lines += [f"| {r['name']} | {r['result']} | `{r['detail']}` |" for r in results]
+        (REPORT / "oracle-mutations.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return 0 if all(r["result"] == "red" for r in results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
