@@ -1,7 +1,12 @@
 """AWS GuardrailEngine: Amazon Bedrock Guardrails (ApplyGuardrail) for prompt attacks, denied
 topics, content filters, PII anonymization and contextual grounding; Amazon Comprehend
-DetectPiiEntities for PII detection and redaction. `bedrock_guardrail_request` compiles the same
-policies/guardrails.yaml into a CreateGuardrail request, so both modes enforce one policy."""
+DetectPiiEntities for PII detection and redaction.
+
+`bedrock_guardrail_request` compiles policies/guardrails.yaml into a CreateGuardrail request, but
+the two modes do not apply identical rules: Bedrock takes the topics' definitions and examples and
+matches them with its own model, ignoring the local similarity thresholds, the toxicity lexicon and
+the grounding formula (Bedrock scores grounding itself); Brazilian tax ids become regex patterns
+without check-digit validation. They share the policy and the contract tests, not every decision."""
 
 from __future__ import annotations
 
@@ -30,6 +35,10 @@ FROM_COMPREHEND = {
     "CREDIT_DEBIT_NUMBER": "CREDIT_CARD", "IP_ADDRESS": "IP_ADDRESS",
     "INTERNATIONAL_BANK_ACCOUNT_NUMBER": "IBAN",
 }  # fmt: skip
+BRAZILIAN_PATTERNS = {
+    "CPF": r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b",
+    "CNPJ": r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b",
+}
 TOXIC_FILTERS = ("INSULTS", "HATE", "VIOLENCE", "MISCONDUCT")
 BLOCKED_MESSAGE = "This request was blocked by the content policy."
 
@@ -61,8 +70,16 @@ def bedrock_guardrail_request(policy: Policy, *, name: str) -> dict[str, Any]:
         },
         "sensitiveInformationPolicyConfig": {
             "piiEntitiesConfig": [
-                {"type": BEDROCK_PII[e], "action": "ANONYMIZE"} for e in policy.pii_entities
-            ]
+                {"type": BEDROCK_PII[e], "action": "ANONYMIZE"}
+                for e in policy.pii_entities
+                if e in BEDROCK_PII
+            ],
+            # No managed type for Brazilian tax ids: custom patterns (Bedrock cannot check digits).
+            "regexesConfig": [
+                {"name": e, "pattern": BRAZILIAN_PATTERNS[e], "action": "ANONYMIZE"}
+                for e in policy.pii_entities
+                if e in BRAZILIAN_PATTERNS
+            ],
         },
         "contextualGroundingPolicyConfig": {
             "filtersConfig": [
@@ -91,8 +108,10 @@ def _findings(assessments: Sequence[Mapping[str, Any]]) -> tuple[list[Finding], 
             if w["action"] == "BLOCKED":
                 found.append(Finding("toxicity", "profanity"))
         for e in a.get("sensitiveInformationPolicy", {}).get("piiEntities", []):
-            entity = FROM_BEDROCK.get(e["type"], e["type"])
-            pii[e["match"]] = entity
+            pii[e["match"]] = FROM_BEDROCK.get(e["type"], e["type"])
+        for e in a.get("sensitiveInformationPolicy", {}).get("regexes", []):
+            if e.get("match") and e["action"] != "NONE":
+                pii[e["match"]] = e.get("name", "PII")
         for g in a.get("contextualGroundingPolicy", {}).get("filters", []):
             if g["action"] == "BLOCKED":
                 kind = "ungrounded"

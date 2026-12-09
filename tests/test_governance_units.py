@@ -212,3 +212,18 @@ def test_release_stops_at_the_marker_even_when_a_sentence_follows(chunks: list[s
     out = [s for c in chunks for s in release.feed(c)] + release.finish()
     assert all("NO_EVIDENCE" not in s for s in out)
     assert release.marker
+
+
+def test_the_reader_password_default_exists_only_in_local_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from genai_platform.infrastructure.local.sql import reader_url  # noqa: PLC0415
+
+    monkeypatch.delenv("READER_DB_PASSWORD", raising=False)
+    monkeypatch.setenv("ENV", "local")
+    assert "local-reader-only" in reader_url("postgresql://a:b@h:5432/db")
+    monkeypatch.setenv("ENV", "aws")
+    with pytest.raises(RuntimeError, match="READER_DB_PASSWORD"):
+        reader_url("postgresql://a:b@h:5432/db")
+    monkeypatch.setenv("READER_DB_PASSWORD", "from-secret")
+    assert "from-secret" in reader_url("postgresql://a:b@h:5432/db")

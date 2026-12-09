@@ -88,8 +88,9 @@ eval-answers: migrate ## Golden answers with the real model (needs demo-ingest);
 e2e: migrate $(WEB)/node_modules ## Playwright journey on the local stack + Ollama; screenshots in evals/reports/slice-02/
 	cd $(WEB) && npx playwright test
 
-eval-security: migrate ## Security dataset with the real model (needs demo-ingest); report in evals/reports/slice-03/
+eval-security: migrate ## Development and held-out security datasets with the real model (needs demo-ingest); report in evals/reports/slice-03/
 	$(UV) run python -m genai_platform.composition.governance eval evals/security/dataset.jsonl
+	$(UV) run python -m genai_platform.composition.governance eval evals/security/heldout/dataset.jsonl
 
 demo-security: migrate ## Slice 3 scenarios (PII, injections, lineage, SQL) through the API; evals/reports/slice-03/
 	$(UV) run python -m genai_platform.composition.governance demo

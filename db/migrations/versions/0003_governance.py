@@ -76,7 +76,12 @@ def upgrade() -> None:
             ),
             row,
         )
-    password = os.environ.get("READER_DB_PASSWORD", "local-reader-only").replace("'", "''")
+    password = os.environ.get("READER_DB_PASSWORD")
+    if not password:
+        if os.environ.get("ENV", "local") != "local":
+            raise RuntimeError("READER_DB_PASSWORD must be set when ENV is not local")
+        password = "local-reader-only"  # noqa: S105 - development default, local mode only
+    password = password.replace("'", "''")
     op.execute(f"""
         DO $$ BEGIN
           IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'genai_reader') THEN

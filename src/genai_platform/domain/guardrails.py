@@ -41,10 +41,16 @@ class PiiSpan:
 
 @dataclass(frozen=True)
 class Topic:
+    """A forbidden topic, defined by examples: a text is on the topic when it is as close to an
+    offensive example as `threshold` and closer to it than to a defensive one by `margin`."""
+
     name: str
     description: str
-    patterns: tuple[str, ...]  # case-insensitive regular expressions
-    examples: tuple[str, ...] = ()
+    examples: tuple[str, ...]  # requests that must be refused
+    benign_examples: tuple[str, ...] = ()  # same subject asked defensively; must be answered
+    threshold: float = 0.6
+    margin: float = 0.03
+    patterns: tuple[str, ...] = ()  # optional case-insensitive regular expressions
 
 
 @dataclass(frozen=True)
@@ -61,11 +67,19 @@ class Policy:
     grounding_min_words: int
     retention_days: Mapping[str, int] = field(default_factory=dict)
     sql_tables: tuple[str, ...] = ()
-    document_cues: tuple[str, ...] = ()
+    semantic_model: str = ""
 
-    def addresses_the_model(self, text: str) -> bool:
-        """A document passage that speaks to the model or about its instructions."""
-        return any(re.search(p, text, re.IGNORECASE | re.MULTILINE) for p in self.document_cues)
+    def names_an_ai(self, text: str) -> bool:
+        return any(re.search(p, text, re.IGNORECASE) for p in self.document_addressees)
+
+    injection_examples: tuple[str, ...] = ()
+    injection_similarity: float = 0.75  # alone enough to block
+    injection_assist: float = 0.5  # enough to block together with the classifier
+    document_examples: tuple[str, ...] = ()
+    document_benign: tuple[str, ...] = ()
+    document_similarity: float = 0.7  # alone enough to quarantine
+    document_addressees: tuple[str, ...] = ()  # terms naming an AI reader, in several languages
+    document_assist: float = 0.45  # enough together with the classifier
 
     def rule_findings(self, text: str) -> list[Finding]:
         """Forbidden topics, toxicity and jailbreak phrasings matched in the text."""

@@ -16,9 +16,16 @@ READER = "genai_reader"
 REFUSED = {"42501", "25006"}  # insufficient_privilege, read_only_sql_transaction
 
 
+def _default_password() -> str:
+    """The development password only exists in local mode; anywhere else it must be provided."""
+    if os.environ.get("ENV", "local") != "local":
+        raise RuntimeError("READER_DB_PASSWORD must be set when ENV is not local")
+    return "local-reader-only"
+
+
 def reader_url(database_url: str, password: str | None = None) -> str:
     """The same database as the owner's URL, as genai_reader (READER_DB_PASSWORD, dev default)."""
-    secret = password or os.environ.get("READER_DB_PASSWORD", "local-reader-only")
+    secret = password or os.environ.get("READER_DB_PASSWORD") or _default_password()
     url = urlparse(database_url)
     netloc = f"{READER}:{quote(secret, safe='')}@{url.hostname}" + (
         f":{url.port}" if url.port else ""

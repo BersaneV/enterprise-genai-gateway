@@ -42,7 +42,7 @@ jobs:
           path: |
             ~/.cache/huggingface
             ~/.cache/genai-gateway
-          key: guardrail-models-deberta-90c9989b-spacy-3.8.0-sm-md
+          key: guardrail-models-deberta-90c9989b-spacy-3.8.0-sm-md-minilm-multilingual
       - run: make install
       - run: make lint typecheck arch test coverage
 
