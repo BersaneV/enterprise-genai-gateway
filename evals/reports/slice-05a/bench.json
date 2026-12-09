@@ -39,7 +39,7 @@
       "input_tokens": 13291,
       "output_tokens": 1509,
       "reference_cost_usd": 0.000966,
-      "reference_cost_per_1k_questions_usd": 0.042
+      "reference_cost_per_1k_questions_usd": 0.0439
     },
     {
       "model": "qwen3.5:4b",
@@ -79,7 +79,7 @@
       "input_tokens": 14103,
       "output_tokens": 2674,
       "reference_cost_usd": 0.00248,
-      "reference_cost_per_1k_questions_usd": 0.1078
+      "reference_cost_per_1k_questions_usd": 0.1127
     },
     {
       "model": "gpt-oss:20b",
@@ -119,7 +119,7 @@
       "input_tokens": 15723,
       "output_tokens": 4019,
       "reference_cost_usd": 0.023063,
-      "reference_cost_per_1k_questions_usd": 1.0027
+      "reference_cost_per_1k_questions_usd": 1.0483
     }
   ],
   "routing": {

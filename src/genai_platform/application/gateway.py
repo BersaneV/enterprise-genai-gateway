@@ -40,6 +40,8 @@ from genai_platform.domain.quota import retry_after
 from genai_platform.domain.resilience import BreakerState, CircuitBreaker, backoff_delay
 from genai_platform.domain.routing import Route, RouteInfo
 
+RESERVE_OUTPUT_TOKENS = 512  # what a request reserves for its answers on top of its question
+
 
 class AllModelsFailedError(LLMError):
     """Every model the caller may use failed, timed out or had its circuit open."""
@@ -88,8 +90,8 @@ class ModelGateway:
         if not fallback:
             route = replace(route, cascade=())
         self._spend_request(catalog, principal)
-        self._check_tokens(catalog, principal)
-        return RoutedCall(self, catalog, principal, route)
+        reserved, at = self._reserve_tokens(catalog, principal, text)
+        return RoutedCall(self, catalog, principal, route, reserved, at)
 
     def breaker_state(self, model: str) -> BreakerState:
         return self._breaker(model, self._catalog.current().resilience).state
@@ -149,22 +151,33 @@ class ModelGateway:
             self._limit_hit(principal, "requests", message)
             raise RateLimitedError(message, retry_after=wait, kind="requests")
 
-    def _check_tokens(self, catalog: Catalog, principal: Principal) -> None:
+    def _reserve_tokens(
+        self, catalog: Catalog, principal: Principal, text: str
+    ) -> tuple[int, float]:
+        """Admit against the token quota atomically: the request reserves an estimate first and is
+        refused when what was already counted (spent or reserved) has reached the limit, so
+        parallel requests cannot all pass on the same stale total. The reservation is settled
+        against real usage as calls finish and its remainder is released by `RoutedCall.close`.
+        A request admitted just under the limit may still overrun it by its own size (one request
+        of slack, by design: the quota is checked before the call, billed after it)."""
         limit = catalog.usage.tokens
         if limit is None:
-            return
+            return 0, 0.0
         now = self._clock.now()
-        used = self._quota.used(
-            f"tokens:{principal.subject}", window_seconds=limit.window_seconds, now=now
-        )
-        if used >= limit.amount:
+        key = f"tokens:{principal.subject}"
+        amount = estimate_tokens(text) + RESERVE_OUTPUT_TOKENS
+        total = self._quota.add(key, amount, window_seconds=limit.window_seconds, now=now)
+        before = total - amount
+        if before >= limit.amount:
+            self._quota.add(key, -amount, window_seconds=limit.window_seconds, now=now)
             wait = retry_after(now, limit.window_seconds)
             message = (
-                f"token quota exhausted: {used} of {limit.amount} tokens used in this"
+                f"token quota exhausted: {before} of {limit.amount} tokens used in this"
                 f" {limit.window_seconds} s window; retry in {wait} s"
             )
             self._limit_hit(principal, "tokens", message)
             raise QuotaExceededError(message, retry_after=wait, kind="tokens")
+        return amount, now
 
     def _limit_hit(self, principal: Principal, kind: str, message: str) -> None:
         if self._audit:
@@ -172,15 +185,32 @@ class ModelGateway:
                 AuditEvent("limit_exceeded", principal.subject, message, {"kind": kind})
             )
 
-    def _charge(self, catalog: Catalog, principal: Principal, tokens: int) -> None:
-        limit = catalog.usage.tokens
-        if limit is not None and tokens > 0:
+    def _settle(self, call: RoutedCall, tokens: int) -> None:
+        """Bill real usage: first against the request's reservation, the excess on top of it."""
+        limit = call.catalog.usage.tokens
+        if limit is None or tokens <= 0:
+            return
+        absorbed = min(tokens, call.reserved)
+        call.reserved -= absorbed
+        if tokens > absorbed:
             self._quota.add(
-                f"tokens:{principal.subject}",
-                tokens,
+                f"tokens:{call.principal.subject}",
+                tokens - absorbed,
                 window_seconds=limit.window_seconds,
                 now=self._clock.now(),
             )
+
+    def close(self, call: RoutedCall) -> None:
+        """Release what the request reserved and did not use (a failed or short request)."""
+        limit = call.catalog.usage.tokens
+        if limit is not None and call.reserved > 0:
+            self._quota.add(
+                f"tokens:{call.principal.subject}",
+                -call.reserved,
+                window_seconds=limit.window_seconds,
+                now=call.reserved_at,
+            )
+        call.reserved = 0
 
     # --- the call -------------------------------------------------------------------------------
 
@@ -280,7 +310,7 @@ class ModelGateway:
                 input_tokens=done.input_tokens,
                 output_tokens=done.output_tokens,
             )
-            self._charge(call.catalog, call.principal, done.input_tokens + done.output_tokens)
+            self._settle(call, done.input_tokens + done.output_tokens)
             return done
 
         result: Completion = self._walk(call, attempt)
@@ -319,7 +349,7 @@ class ModelGateway:
         chunks, first = self._walk(call, attempt)
         model = call.model
         breaker = self._breaker(model, call.catalog.resilience)
-        produced = 0
+        produced, failed = 0, False
         prompt_tokens = estimate_tokens(system) + sum(estimate_tokens(m.content) for m in messages)
         try:
             if first is not None:
@@ -329,6 +359,7 @@ class ModelGateway:
                 produced += len(chunk)
                 yield chunk
         except Exception as error:
+            failed = True
             breaker.record_failure()
             self._metrics.record(
                 model, latency_ms=(self._clock.monotonic() - started[model]) * 1000, ok=False
@@ -336,16 +367,20 @@ class ModelGateway:
             if isinstance(error, LLMError):
                 raise
             raise LLMError(f"{model}: {error}") from error
-        breaker.record_success()
-        out_tokens = -(-produced // 4)  # tokens are estimated for a stream: ~4 characters each
-        self._metrics.record(
-            model,
-            latency_ms=(self._clock.monotonic() - started[model]) * 1000,
-            ok=True,
-            input_tokens=prompt_tokens,
-            output_tokens=out_tokens,
-        )
-        self._charge(call.catalog, call.principal, prompt_tokens + out_tokens)
+        finally:
+            # also when the client closes the stream early (GeneratorExit): what was delivered is
+            # billed and measured, and the model, which was answering, counts as working.
+            out_tokens = -(-produced // 4)  # estimated: ~4 characters per token
+            if not failed:
+                breaker.record_success()
+                self._metrics.record(
+                    model,
+                    latency_ms=(self._clock.monotonic() - started[model]) * 1000,
+                    ok=True,
+                    input_tokens=prompt_tokens,
+                    output_tokens=out_tokens,
+                )
+            self._settle(call, prompt_tokens + out_tokens)
 
 
 def _roles(principal: Principal) -> str:
@@ -355,11 +390,18 @@ def _roles(principal: Principal) -> str:
 class RoutedCall:
     """An LLMProvider for one admitted request. `model` is the one that last answered."""
 
-    def __init__(
-        self, gateway: ModelGateway, catalog: Catalog, principal: Principal, route: Route
+    def __init__(  # noqa: PLR0913, PLR0917 - what the gateway admitted
+        self,
+        gateway: ModelGateway,
+        catalog: Catalog,
+        principal: Principal,
+        route: Route,
+        reserved: int = 0,
+        reserved_at: float = 0.0,
     ) -> None:
         self._gateway = gateway
         self.catalog, self.principal, self.route = catalog, principal, route
+        self.reserved, self.reserved_at = reserved, reserved_at  # token quota held for this request
         self.model: str = route.model  # the one that last answered
         self.tried: dict[str, None] = {}  # models attempted after the selected one, in order
 
@@ -368,6 +410,10 @@ class RoutedCall:
             self.route.model, self.model, self.route.strategy, self.route.reason,
             self.route.cascade, tuple(self.tried), self.route.complexity,
         )  # fmt: skip
+
+    def close(self) -> None:
+        """The request is over: release the part of its token reservation that was not used."""
+        self._gateway.close(self)
 
     def complete(
         self, messages: Sequence[Message], *, system: str, max_tokens: int, temperature: float = 0.0

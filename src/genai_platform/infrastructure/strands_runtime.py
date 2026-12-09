@@ -288,9 +288,12 @@ class StrandsAgentRuntime:
             return self._runs[run_id]
 
     def _build(self, task: ReviewTask) -> _Run:
+        # The agents act with the roles of whoever asked, so they can never read more than the
+        # caller; the service-level role is only for callers that carry none (no authentication).
+        role = ",".join(task.roles) or self._role
         clients = [
-            MCPClient(url=self._docs_url, headers={ROLE_HEADER: self._role}),
-            MCPClient(url=self._tools_url, headers={ROLE_HEADER: self._role}),
+            MCPClient(url=self._docs_url, headers={ROLE_HEADER: role}),
+            MCPClient(url=self._tools_url, headers={ROLE_HEADER: role}),
         ]
         try:
             for client in clients:

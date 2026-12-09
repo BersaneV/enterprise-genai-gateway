@@ -40,6 +40,7 @@ API = f"{ORACLE}/test_reviews_api.py"
 RESILIENCE = f"{ORACLE}/test_gateway_resilience.py"
 GATEWAY_API = f"{ORACLE}/test_gateway_api.py"
 GW = "tests/test_gateway_"
+RF = f"{GW}review_fixes.py"
 
 
 @dataclass(frozen=True)
@@ -407,7 +408,7 @@ MUTATIONS = [
     Mutation(
         "gateway: the token quota is not enforced",
         f"{SRC}/application/gateway.py",
-        "        if used >= limit.amount:",
+        "        if before >= limit.amount:",
         "        if False:",
         f"{GATEWAY_API} -k token_quota",
     ),
@@ -581,6 +582,140 @@ MUTATIONS = [
         "  return first",
         "Gateway",
         web=True,
+    ),
+    # --- slice 5a, round 1 of the independent review ---
+    Mutation(
+        "env: the dev login exists whenever the env argument is local",
+        f"{SRC}/composition/gateway.py",
+        '    local_login = env == "local" and os.environ.get("ENV") == "local"',
+        '    local_login = env == "local"',
+        f"{RF} -k dev_login",
+    ),
+    Mutation(
+        "quota: parallel requests all pass on a stale total",
+        f"{SRC}/application/gateway.py",
+        "        if before >= limit.amount:",
+        "        if False:",
+        f"{RF} -k 'parallel or exactly_spent'",
+    ),
+    Mutation(
+        "quota: a quota that is exactly spent still admits a request",
+        f"{SRC}/application/gateway.py",
+        "        if before >= limit.amount:",
+        "        if before > limit.amount:",
+        f"{RF} -k exactly_spent",
+    ),
+    Mutation(
+        "quota: a refused reservation is not rolled back",
+        f"{SRC}/application/gateway.py",
+        "            self._quota.add(key, -amount, window_seconds=limit.window_seconds, now=now)",
+        "            pass",
+        f"{RF} -k parallel",
+    ),
+    Mutation(
+        "quota: the unused reservation is never released",
+        f"{SRC}/application/gateway.py",
+        "        if limit is not None and call.reserved > 0:",
+        "        if False:",
+        f"{RF} -k 'releases or parallel'",
+    ),
+    Mutation(
+        "quota: usage is billed on top of the reservation instead of against it",
+        f"{SRC}/application/gateway.py",
+        "        absorbed = min(tokens, call.reserved)",
+        "        absorbed = 0",
+        f"{RF} -k 'parallel or overrun'",
+    ),
+    Mutation(
+        "stream: a stream closed by the client is not billed or measured",
+        f"{SRC}/application/gateway.py",
+        "        finally:\n            # also when the client closes the stream early",
+        "        else:\n            # also when the client closes the stream early",
+        f"{RF} -k closed_by_the_client",
+    ),
+    Mutation(
+        "stream: a document refusal is an error event inside a 200 stream",
+        f"{SRC}/presentation/api/app.py",
+        "        first = next(events)",
+        "        first = PlanEvent(None)",
+        f"{GW}auth_routes.py -k same_403",
+    ),
+    Mutation(
+        "jwks: the ttl does not apply to keys already known",
+        f"{SRC}/infrastructure/aws/identity.py",
+        "            due = now - self._fetched_at >= self._ttl or (",
+        "            due = False or (",
+        f"{RF} -k 'ttl'",
+    ),
+    Mutation(
+        "jwks: a failed fetch is retried for every token",
+        f"{SRC}/infrastructure/aws/identity.py",
+        "            if due and now >= self._retry_at:",
+        "            if due:",
+        f"{RF} -k unreachable",
+    ),
+    Mutation(
+        "jwks: stale keys are dropped when a refetch fails",
+        f"{SRC}/infrastructure/aws/identity.py",
+        "                    if not self._keys:\n                        raise IdentityUnavailableError(",
+        "                    if True:\n                        raise IdentityUnavailableError(",
+        f"{RF} -k keep_serving",
+    ),
+    Mutation(
+        "jwks: an unreachable identity provider is a 500",
+        f"{SRC}/presentation/api/app.py",
+        "        except IdentityUnavailableError as error:",
+        "        except OSError as error:",
+        f"{RF} -k 503",
+    ),
+    Mutation(
+        "reviews: the agents use the service role instead of the caller's",
+        f"{SRC}/infrastructure/strands_runtime.py",
+        '        role = ",".join(task.roles) or self._role',
+        "        role = self._role",
+        f"{GW}reviews_roles.py",
+    ),
+    Mutation(
+        "reviews: a caller without a role may start a review",
+        f"{SRC}/presentation/api/app.py",
+        "        if who is not None and not roles:",
+        "        if False:",
+        f"{GW}reviews_roles.py -k without_a_role",
+    ),
+    Mutation(
+        "reviews: the service forgets the roles of the caller",
+        f"{SRC}/application/reviews.py",
+        "review.limits, review.mode, review.roles",
+        "review.limits, review.mode",
+        f"{GW}reviews_roles.py",
+    ),
+    Mutation(
+        "reviews: docs-search reads only the first of the caller's roles",
+        f"{SRC}/application/agents.py",
+        '            if not self._access.allows_any(role.split(","), domain):',
+        "            if not self._access.allows_any([role], domain):",
+        f"{GW}reviews_roles.py -k roles_of_the_caller",
+    ),
+    Mutation(
+        "reviews: the tools server reads only one role",
+        f"{SRC}/presentation/mcp/enterprise_tools.py",
+        'roles=frozenset(role.split(",")),',
+        "roles=frozenset([role]),",
+        f"{GW}reviews_roles.py -k roles_of_the_caller",
+    ),
+    Mutation(
+        "gateway: the cascade of a named model may use a model the role may not use",
+        f"{SRC}/application/gateway.py",
+        "            cascade = tuple(m for m in catalog.routing.cascade if m in allowed and m != model)",
+        "            cascade = tuple(m for m in catalog.routing.cascade if m != model)",
+        f"{RF} -k naming_an_allowed_model",
+    ),
+    Mutation(
+        "routing: a score equal to the threshold counts as simple",
+        f"{SRC}/application/routing.py",
+        "        complex_ = score >= cfg.complexity_threshold",
+        "        complex_ = score > cfg.complexity_threshold",
+        f"{RF} -k equals_the_threshold",
     ),
     Mutation(
         "web: no focus move after a decision",

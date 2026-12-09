@@ -269,6 +269,10 @@ class AuthenticationError(Exception):
     """The caller could not be identified (no token, bad signature, expired, wrong audience)."""
 
 
+class IdentityUnavailableError(Exception):
+    """The identity provider's keys could not be fetched: not the caller's fault (503, not 401)."""
+
+
 class AccessDeniedError(Exception):
     """The caller is identified but its roles do not allow the model, document or table."""
 

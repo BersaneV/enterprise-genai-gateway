@@ -65,6 +65,11 @@ class ModelResult:
     cost_usd: float  # reference cost of everything measured, at the catalog's reference prices
 
     @property
+    def asked(self) -> int:
+        """Questions that reached a model: the scored ones and those outside the corpus."""
+        return self.scored + self.out_of_corpus
+
+    @property
     def scored(self) -> int:
         """In-corpus questions that reached the model."""
         return self.questions - self.blocked
@@ -84,7 +89,7 @@ class ModelResult:
 
     @property
     def cost_per_1k_questions(self) -> float:
-        asked = self.questions + self.out_of_corpus
+        asked = self.asked
         return self.cost_usd / asked * 1000 if asked else 0.0
 
 
@@ -150,6 +155,8 @@ class RunBenchmark:
             answer = self._answers.execute(question, None, 256, caller)
         except LLMError:
             return self._clock.monotonic() - started, None
+        finally:
+            call.close()
         return self._clock.monotonic() - started, answer
 
     def _run(

@@ -16,11 +16,12 @@ from typing import Any
 
 import jwt
 
-from genai_platform.application.ports import AuthenticationError
+from genai_platform.application.ports import AuthenticationError, IdentityUnavailableError
 from genai_platform.domain.identity import Principal
 
 TOKEN_USES = ("access", "id")
 MIN_REFETCH_SECONDS = 60
+FETCH_FAILURE_BACKOFF_SECONDS = 30
 _REQUIRED = ["sub", "exp", "iss", "token_use"]
 
 
@@ -48,22 +49,37 @@ class CognitoIdentity:
         self._fetch = fetch_jwks or (lambda: _download(self.issuer + "/.well-known/jwks.json"))
         self._keys: dict[str, jwt.PyJWK] = {}
         self._fetched_at = float("-inf")
+        self._retry_at = float("-inf")  # after a failed fetch: do not try again before this
         self._lock = threading.Lock()
 
     def _key(self, kid: str) -> jwt.PyJWK:
         with self._lock:
-            stale = self._clock() - self._fetched_at >= self._ttl
-            if kid not in self._keys and (stale or self._unknown_kid_may_be_a_rotation()):
-                jwks = self._fetch()
-                self._keys = {k["kid"]: jwt.PyJWK.from_dict(k) for k in jwks.get("keys", [])}
-                self._fetched_at = self._clock()
+            now = self._clock()
+            known = kid in self._keys
+            # keys are refetched when the cache is older than its ttl (so a rotation or a revoked
+            # key takes effect even for ids already known) or, at most once a minute, for an id we
+            # have never seen (a new key); a failed fetch is remembered for a short while
+            due = now - self._fetched_at >= self._ttl or (
+                not known and now - self._fetched_at >= MIN_REFETCH_SECONDS
+            )
+            if due and now >= self._retry_at:
+                try:
+                    jwks = self._fetch()
+                    keys = {k["kid"]: jwt.PyJWK.from_dict(k) for k in jwks.get("keys", [])}
+                except (OSError, ValueError, KeyError, TypeError, jwt.PyJWTError) as error:
+                    self._retry_at = now + FETCH_FAILURE_BACKOFF_SECONDS
+                    if not self._keys:
+                        raise IdentityUnavailableError(
+                            f"signing keys of the user pool could not be fetched: {error}"
+                        ) from error
+                    # stale keys keep serving until the next try: better than refusing everyone
+                else:
+                    self._keys, self._fetched_at, self._retry_at = keys, now, float("-inf")
             if kid not in self._keys:
+                if not self._keys:
+                    raise IdentityUnavailableError("no signing keys available for the user pool")
                 raise AuthenticationError("invalid token: signing key not recognised")
             return self._keys[kid]
-
-    def _unknown_kid_may_be_a_rotation(self) -> bool:
-        # a new key is picked up, but junk tokens cannot force a refetch more than once a minute
-        return self._clock() - self._fetched_at >= MIN_REFETCH_SECONDS
 
     def authenticate(self, token: str) -> Principal:
         try:

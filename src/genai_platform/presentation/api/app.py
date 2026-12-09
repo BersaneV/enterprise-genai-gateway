@@ -26,6 +26,7 @@ import threading
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from pathlib import PurePosixPath
 from typing import Annotated, NamedTuple
 
@@ -44,6 +45,7 @@ from genai_platform.application.ports import (
     AuthenticationError,
     EventPublisher,
     IdentityProvider,
+    IdentityUnavailableError,
     LLMError,
     LLMTimeoutError,
     TokenIssuer,
@@ -51,6 +53,7 @@ from genai_platform.application.ports import (
     UsageLimitError,
 )
 from genai_platform.application.rag import (
+    AnswerEvent,
     AnswerQuestion,
     Caller,
     DoneEvent,
@@ -71,6 +74,7 @@ from genai_platform.domain.documents import (
     QuarantinedDocumentError,
     SourceDocument,
 )
+from genai_platform.domain.governance import AuditEvent
 from genai_platform.domain.identity import Principal
 from genai_platform.domain.models import CatalogError
 from genai_platform.presentation.api.schemas import (
@@ -174,6 +178,32 @@ def admit(request: AskRequest, http: Request, who: Who) -> Admission:
 Admitted = Annotated[Admission, Depends(admit)]
 
 
+class StreamStart(NamedTuple):
+    admission: Admission
+    cid: str
+    first: AnswerEvent
+    rest: Iterator[AnswerEvent]
+
+
+def start_stream(request: AskRequest, http: Request, admitted: Admitted) -> StreamStart:
+    """Run the use case up to its first event (the plan) before the response starts: that is where
+    retrieval, and with it the document RBAC, happens, so a refusal is a 403 like in the sync
+    route, not an `error` event inside a 200 stream."""
+    answers: AnswerQuestion = http.app.state.answers
+    cid = request.conversation_id or _new_id()
+    events = answers.stream(request.question, cid, request.max_tokens, admitted.caller)
+    try:
+        first = next(events)
+    except BaseException:
+        if admitted.call:
+            admitted.call.close()
+        raise
+    return StreamStart(admitted, cid, first, events)
+
+
+Started = Annotated[StreamStart, Depends(start_stream)]
+
+
 class _Authenticate:
     """Pure ASGI middleware (no buffering, so server-sent events still stream): verifies the bearer
     token of every protected request and leaves the Principal in `request.state`."""
@@ -192,6 +222,12 @@ class _Authenticate:
             if scheme.lower() != "bearer" or not token.strip():
                 raise AuthenticationError("a bearer token is required: Authorization: Bearer <JWT>")
             principal = await run_in_threadpool(self.identity.authenticate, token.strip())
+        except IdentityUnavailableError as error:
+            body = {"detail": f"identity provider unavailable: {error}"}
+            await JSONResponse(body, status_code=503, headers={"Retry-After": "30"})(
+                scope, receive, send
+            )
+            return
         except AuthenticationError as error:
             response = JSONResponse(
                 {"detail": str(error)}, status_code=401, headers={"WWW-Authenticate": "Bearer"}
@@ -232,6 +268,7 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
         summary="Grounded answers with citations over the indexed corpus.",
     )
     app.state.gateway = gateway
+    app.state.answers = answers
     if identity is not None:
         app.add_middleware(_Authenticate, identity=identity)
     pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="api-work")
@@ -266,10 +303,14 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
 
     def _answer(request: AskRequest, caller: Caller, call: RoutedCall | None) -> AnswerOut:
         cid = request.conversation_id or _new_id()
-        answer = answers.execute(request.question, cid, request.max_tokens, caller)
-        return AnswerOut.of(
-            answer, cid, call.model if call else answers.model, call.info() if call else None
-        )
+        try:
+            answer = answers.execute(request.question, cid, request.max_tokens, caller)
+            return AnswerOut.of(
+                answer, cid, call.model if call else answers.model, call.info() if call else None
+            )
+        finally:
+            if call:
+                call.close()
 
     @app.get("/healthz", include_in_schema=False)
     def health() -> dict[str, str]:
@@ -286,14 +327,13 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
         responses=ACCESS_ERRORS,
         tags=["answers"],
     )
-    def stream(request: AskRequest, admitted: Admitted) -> Iterator[ServerSentEvent]:
+    def stream(request: AskRequest, started: Started) -> Iterator[ServerSentEvent]:
         """Server-sent events: `plan`, `sources`, one `token` per chunk, then `done` with the full
         answer (same body as the synchronous route). Failures end the stream with `error`;
         a refusal (401, 403, 422, 429) is a status code, because it comes before the stream."""
-        caller, call = admitted
-        cid = request.conversation_id or _new_id()
+        call, cid = started.admission.call, started.cid
         try:
-            for event in answers.stream(request.question, cid, request.max_tokens, caller):
+            for event in chain([started.first], started.rest):
                 match event:
                     case PlanEvent(plan):
                         yield ServerSentEvent(event="plan", data=PlanOut.of(plan))
@@ -313,8 +353,6 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
                         yield ServerSentEvent(
                             event="done", data=AnswerOut.of(final, cid, model, route)
                         )
-        except AccessDeniedError as error:  # found while retrieving: the stream has started already
-            yield ServerSentEvent(event="error", data=ErrorOut(detail=f"not allowed: {error}"))
         except LLMTimeoutError as error:
             yield ServerSentEvent(event="error", data=ErrorOut(detail=f"model timed out: {error}"))
         except LLMError as error:
@@ -323,6 +361,9 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
             log.exception("answer stream failed")
             detail = f"internal error ({type(error).__name__}); the answer was not completed"
             yield ServerSentEvent(event="error", data=ErrorOut(detail=detail))
+        finally:
+            if call:
+                call.close()
 
     def _run(key: str, work: Callable[[], AnswerOut]) -> None:
         jobs.put(key, JobOut(id=key, status="running"))
@@ -442,8 +483,15 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
         service = _reviews()
         limits = Limits(**request.limits.model_dump()) if request.limits else None
         requester = who.subject if who else request.requester  # a verified name beats a typed one
+        roles = tuple(sorted(who.roles)) if who else ()
+        if who is not None and not roles:  # the agents would have nothing to act with
+            message = f"a review needs a role; {who.subject!r} has none"
+            if audit:
+                detail = {"kind": "review", "resource": "/v1/reviews", "roles": []}
+                audit.record(AuditEvent("access_denied", who.subject, message, detail))
+            raise AccessDeniedError(message, kind="review", resource="/v1/reviews")
         record = service.create(
-            request.question, requester=requester, limits=limits, mode=request.mode
+            request.question, requester=requester, limits=limits, mode=request.mode, roles=roles
         )
         review_pool.submit(service.run, record.id)
         return ReviewOut.of(record)

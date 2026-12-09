@@ -16,13 +16,14 @@ machine (Ollama 0.40, the models pinned in `tools/ollama-models.lock`, the corpu
 20 golden questions (`evals/golden/slice-02.json`) and 3 outside the corpus per model, retrieval and prompts identical;
 only the model changes. Quality is narrow on purpose: the answer is grounded, cites the passage the golden case expects
 and carries a `[n]` marker. One golden question ("Is mining cryptocurrency allowed ...?") is stopped by the content policy
-of slice 3 before any model runs, so it is not scored (19 per model).
+of slice 3 before any model runs, so it is not scored: per model 20 golden questions = 19 scored + 1 blocked, plus 3
+outside the corpus. Tokens and cost are divided by the 22 questions that reached a model (19 + 3), not by 23.
 
 | Model | Quality | p50 / p95 s | Tokens in / out per question | Reference cost per 1k questions |
 |---|---|---|---|---|
-| `granite4:3b` (small) | 17/19 | 2.5 / 4.2 | 578 / 66 | USD 0.04 |
-| `qwen3.5:4b` (small) | 18/19 | 4.3 / 5.6 | 613 / 116 | USD 0.11 |
-| `gpt-oss:20b` (large) | 16/19 (18/19 cite the right passage; two of those lack a `[n]` marker or are not grounded) | 7.3 / 11.5 | 684 / 175 | USD 1.00 |
+| `granite4:3b` (small) | 17/19 | 2.5 / 4.2 | 604 / 69 | USD 0.04 |
+| `qwen3.5:4b` (small) | 18/19 | 4.3 / 5.6 | 641 / 122 | USD 0.11 |
+| `gpt-oss:20b` (large) | 16/19 (18/19 cite the right passage; two of those lack a `[n]` marker or are not grounded) | 7.3 / 11.5 | 715 / 183 | USD 1.05 |
 
 Read it for what it is: on lookup questions the large model is not better and costs about 9x the cheaper small model per
 question (24x the cheapest) and answers 1.7 to 2.9 times slower, which is the case for sending lookups to a small model. It says
@@ -55,8 +56,9 @@ question.
 * Usage counters and metrics are per process in `ENV=local`; with several API replicas a user gets that many times the limit.
 * A stream is billed by an estimate (4 characters per token) and falls back only before its first chunk; a call that passes
   its deadline is abandoned, not killed.
-* The reviews endpoints require a token and take the verified subject as requester and approver, but the agents' own role
-  for the MCP tools is still the single `AGENT_ROLE` of the service, not the caller's.
+* A compliance review acts with the roles of the caller (`ReviewTask.roles` -> MCP role header, a comma list), so it never
+  reads more than the caller could through the answers API; a token without any role is refused (403). `AGENT_ROLE` only
+  serves callers that carry no identity at all (an API built without an identity provider).
 * The real-stack Playwright journeys of slices 2 and 3 (`make e2e`) pass with authentication on (sign-in on the first 401):
   5 of 5 runs of the pair after the `uploads` domain was added to `policies/access.yaml` (without it nobody could read what
   they had just uploaded). One earlier combined run showed an HTTP 500 on the lineage dialog of slice 3 that did not
@@ -68,6 +70,6 @@ question.
   requests (skills 4.1.1, 4.1.3, 4.1.4, 4.2.1, 4.2.3 stay `planned`). Calls through the gateway are already metered, so the
   cache and the counts can reuse the quota store and the metrics port.
 * Slice 6: the metrics store feeds the dashboards (latency, tokens, cost per model); OpenTelemetry spans for each gateway attempt.
-* Slice 9: AppConfig, Cognito and the quota table as CDK resources; the deploy pipeline with rollback (2.3.5 is evidenced here
-  only as: tests and scans in CI, one central abstraction for model access, and a catalog that rolls back to its last valid
-  version).
+* Slice 9: AppConfig, Cognito and the quota table as CDK resources; the deploy pipeline with rollback, which is what keeps
+  skill 2.3.5 (CI/CD and the GenAI gateway) `planned`: CI with tests and scans, the central model abstraction and a catalog
+  that falls back to its last valid version exist, but there is no deployment to roll back yet.

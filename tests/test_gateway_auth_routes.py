@@ -141,16 +141,21 @@ def test_a_signing_secret_shorter_than_the_hash_is_refused() -> None:
         LocalJwtIdentity(b"short", audience="a")
 
 
-def test_a_document_refusal_found_while_streaming_is_an_error_event_not_an_internal_error(
+def test_a_document_refusal_is_the_same_403_on_the_sync_and_the_stream_route(
     tmp_path: Path,
 ) -> None:
     api = gateway_app(tmp_path)
-    payload = {"question": "How long are payroll records retained before they are destroyed?",
-               "documents": ["files/policies/payroll-retention.md"]}  # fmt: skip
-    with api.client.stream(
-        "POST", "/v1/answers/stream", json=payload, headers=api.token()
-    ) as response:
-        text = response.read().decode()
-    assert "event: error" in text
-    assert "not allowed: document 'files/policies/payroll-retention.md' is not available" in text
-    assert "internal error" not in text
+    payload = {
+        "question": "How long are payroll records retained before they are destroyed?",
+        "documents": ["files/policies/payroll-retention.md"],
+    }
+    sync = api.client.post("/v1/answers", json=payload, headers=api.token())
+    streamed = api.client.post("/v1/answers/stream", json=payload, headers=api.token())
+    assert sync.status_code == streamed.status_code == 403
+    assert sync.json() == streamed.json()
+    assert "files/policies/payroll-retention.md" in streamed.json()["detail"]
+    assert "text/event-stream" not in streamed.headers["content-type"]
+    allowed = api.client.post(
+        "/v1/answers/stream", json=payload, headers=api.token("lea", ["compliance-analyst"])
+    )
+    assert allowed.status_code == 200

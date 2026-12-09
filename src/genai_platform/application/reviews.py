@@ -66,6 +66,7 @@ class ReviewRecord:
     session_id: str = ""
     mode: str = "supervisor"
     limits: Limits = field(default_factory=Limits)
+    roles: tuple[str, ...] = ()
     stop_reason: StopReason | None = None
     answer: str = ""
     error: str = ""
@@ -93,7 +94,7 @@ class ReviewService:
 
     # --- reviews ---
 
-    def create(
+    def create(  # noqa: PLR0913 - keyword-only description of a review
         self,
         question: str,
         *,
@@ -101,11 +102,12 @@ class ReviewService:
         limits: Limits | None = None,
         mode: str = "supervisor",
         session_id: str | None = None,
+        roles: tuple[str, ...] = (),
     ) -> ReviewRecord:
         review_id = uuid.uuid4().hex
         record = ReviewRecord(
             review_id, question, RunStatus.RUNNING, datetime.now(UTC), requester,
-            session_id or review_id, mode, limits or Limits(),
+            session_id or review_id, mode, limits or Limits(), roles,
         )  # fmt: skip
         with self._lock:
             self._reviews[review_id] = record
@@ -128,7 +130,9 @@ class ReviewService:
                 },
             )
         )
-        task = ReviewTask(review_id, review.session_id, review.question, review.limits, review.mode)
+        task = ReviewTask(
+            review_id, review.session_id, review.question, review.limits, review.mode, review.roles
+        )
         return self._execute(review_id, lambda: self._runtime.start(task))
 
     def get(self, review_id: str) -> ReviewRecord:

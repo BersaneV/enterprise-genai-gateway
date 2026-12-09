@@ -50,6 +50,8 @@ def bench_markdown(
         "marker (questions the content policy blocks before any model runs are not scored); it",
         "does not judge the prose. **Cost** applies the *illustrative* reference prices of",
         "`policies/models.yaml` to the tokens the models reported (local models are not billed).",
+        "Tokens and cost are per question that reached a model: the scored in-corpus questions",
+        "plus the ones outside the corpus (blocked questions never reach one).",
         "Latency is the whole RAG answer (plan call + answer call) on this machine; the first",
         "question of each model also pays for loading it into memory.",
         "",
@@ -59,7 +61,7 @@ def bench_markdown(
         "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
-        asked = max(r.questions + r.out_of_corpus, 1)
+        asked = max(r.asked, 1)
         lines.append(
             f"| `{r.model}` | {r.tier} | {r.correct}/{r.scored} ({r.quality:.0%}) |"
             f" {r.cited}/{r.scored} | {r.refused}/{r.out_of_corpus} |"
@@ -150,8 +152,8 @@ def bench_main(argv: Sequence[str], setup: BenchSetup) -> int:
     routing = check_routing(setup.threshold)
     day = (setup.today or date.today()).isoformat()
     note = (
-        f"{len(cases)} golden questions (`{args.golden}`) and {len(OUT_OF_CORPUS)} outside the"
-        " corpus."
+        f"{len(cases)} golden questions (`{args.golden}`; those the content policy blocks are"
+        f" not scored) and {len(OUT_OF_CORPUS)} outside the corpus."
     )
     setup.reports_dir.mkdir(parents=True, exist_ok=True)
     markdown = bench_markdown(results, routing, note, day)

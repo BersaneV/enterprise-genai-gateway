@@ -45,7 +45,9 @@ def create_enterprise_tools(
             role = request.headers.get(ROLE_HEADER, DEFAULT_ROLE) if request else DEFAULT_ROLE
             try:
                 answer = await anyio.to_thread.run_sync(
-                    lambda: sql.execute(question, roles=frozenset({role}), subject=f"role:{role}")
+                    lambda: sql.execute(
+                        question, roles=frozenset(role.split(",")), subject=f"role:{role}"
+                    )
                 )
             except AccessDeniedError as error:
                 raise ToolError(f"not permitted: {error}") from error

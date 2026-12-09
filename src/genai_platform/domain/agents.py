@@ -88,6 +88,7 @@ class ReviewTask:
     question: str
     limits: Limits = field(default_factory=Limits)
     mode: str = "supervisor"
+    roles: tuple[str, ...] = ()  # the caller's roles: agents never read more than the caller
 
 
 @dataclass(frozen=True)
