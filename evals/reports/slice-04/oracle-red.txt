@@ -1,0 +1,52 @@
+# Oracle red before the implementation
+# Reproduce: D=$(mktemp -d); git archive 4a09daf | tar -x -C $D; cd $D;
+#   PYTHONPATH=$D/src:$D/tests:$D/tools ENV=local DATABASE_URL=<local Postgres> python -m pytest <oracle files> --no-cov -q -p no:cacheprovider -c /dev/null --rootdir $D
+# 4a09daf is the commit 'test: oracle for slice 4' (the implementation did not exist yet).
+
+tests/oracle/test_agent_runtime.py:15: in <module>
+    from doubles_agents import EVIDENCE, EXPECTED, FINDING, STATEMENT, TICKET, Call, ScriptedModel, Say, Stack, bedrock_wire, models, stack
+tests/doubles_agents.py:29: in <module>
+    from genai_platform.domain.agents import (
+E   ModuleNotFoundError: No module named 'genai_platform.domain.agents'
+________________________ ERROR collecting test session _________________________
+ImportError while importing test module '<checkout of 4a09daf>/tests/oracle/test_reviews_api.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/Users/victorbersanre/.local/share/uv/python/cpython-3.12.16-macos-aarch64-none/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/oracle/test_reviews_api.py:12: in <module>
+    from doubles_agents import EXPECTED, SECRET, TICKET, FakeRuntime, ScriptedModel, Say, Stack, models, stack
+tests/doubles_agents.py:29: in <module>
+    from genai_platform.domain.agents import (
+E   ModuleNotFoundError: No module named 'genai_platform.domain.agents'
+=========================== short test summary info ============================
+ERROR <checkout>
+ERROR <checkout>
+ERROR <checkout>
+ERROR <checkout>
+ERROR <checkout>
+!!!!!!!!!!!!!!!!!!! Interrupted: 5 errors during collection !!!!!!!!!!!!!!!!!!!!
+5 errors in 1.94s
+tests/oracle/test_sql_session_state.py:102: AttributeError
+=========================== short test summary info ============================
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT set_config('statement_timeout', '0', false) FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT set_config('search_path', 'pg_temp', false) FROM security_controls LIMIT 1]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT pg_catalog.set_config('statement_timeout', '0', false) FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT "set_config"('statement_timeout', '0', false) FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT pg_sleep(30) FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT pg_sleep_for('1 hour') FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT pg_advisory_lock(42) FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT pg_try_advisory_lock(42) FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT pg_advisory_xact_lock(1, 2) FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT pg_terminate_backend(pid) FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT pg_read_file('/etc/passwd') FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT nextval('audit_events_id_seq') FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT lo_import('/etc/passwd') FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT dblink('x', 'y') FROM retention_schedule]
+FAILED <checkout>::test_functions_that_change_the_session_are_refused[SELECT $$x$$ FROM retention_schedule]
+FAILED <checkout>::test_a_pooled_connection_comes_back_clean
+FAILED <checkout>::test_session_advisory_locks_do_not_outlive_the_query
+FAILED <checkout>::test_the_default_reader_password_needs_an_explicit_local_env
+FAILED <checkout>::test_the_migration_refuses_the_default_password_without_an_explicit_local_env
+19 failed, 7 passed in 1.36s
