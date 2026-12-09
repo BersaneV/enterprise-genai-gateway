@@ -7,7 +7,7 @@ Every file here is produced by committed code; the commands reproduce them.
 | `demo-transcript.md`, `demo-results.json` | The compliance review with the **real models** (Ollama): research through the MCP servers, a SQL query, a proposed ticket, the pause, the human yes (ticket created in the legacy system) and the human no (nothing created), 3 attempts per path | `make demo-agents ATTEMPTS=3` |
 | `oracle-red.txt` | The oracle committed first (`4a09daf`) fails before the implementation exists: 5 test modules cannot import, and 19 of the 26 text-to-SQL session tests fail | the command in the file header |
 | `oracle-mutations.md`, `oracle-mutations.json` | 38 rules switched off one by one; the tests that guard each must go red (all 38 did) | `uv run python tools/mutation_proof.py` |
-| `e2e-1-approval-pending.png`, `e2e-2-approved.png`, `e2e-3-denied.png` | The approval screen in its states; axe WCAG 2.1 AA reports no violation in any of them (empty form, pending approval, validation message, approved, denied) | `make e2e` (spec `apps/web/e2e/slice-04.spec.ts`, API simulated at the network edge) |
+| `e2e-1-approval-pending.png`, `e2e-2-approved.png`, `e2e-3-denied.png`, `e2e-4-two-approvals.png` | The approval screen in its states (one pending approval, approved, denied, two approvals waiting at once); axe WCAG 2.1 AA reports no violation in any of them (empty form, pending approval, validation message, approved, denied, two approvals) | `make e2e` (spec `apps/web/e2e/slice-04.spec.ts`, API simulated at the network edge) |
 
 ## Real-model result
 
@@ -16,8 +16,8 @@ Agents on `qwen3.5:4b` (supervisor, researcher, analyst, writer); the compliance
 
 | Path | Passed | Mean time |
 |---|---|---|
-| approve (pause, yes, ticket created exactly once) | 3/3 | 105.6 s |
-| deny (pause, no, no ticket) | 3/3 | 103.3 s |
+| approve (pause, yes, ticket created exactly once) | 3/3 | 102.4 s |
+| deny (pause, no, no ticket) | 3/3 | 98.7 s |
 
 "Passed" means the **flow** held: the review paused with no ticket in the legacy system, the decision was applied,
 and the system ended in the right state. It does not mean the finding is correct. In the transcript the researcher

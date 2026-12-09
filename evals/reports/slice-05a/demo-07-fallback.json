@@ -1,0 +1,29 @@
+{
+  "scenario": "07-fallback",
+  "claim": "the selected model is not there: the gateway falls back and says so",
+  "user": "caio",
+  "request": {
+    "question": "How long are security audit logs retained?"
+  },
+  "status": 200,
+  "ok": true,
+  "response": {
+    "model": "qwen3.5:4b",
+    "route": {
+      "selected": "ghost:1b",
+      "strategy": "static",
+      "reason": "static routing: the catalog default",
+      "complexity": null,
+      "cascade": [
+        "qwen3.5:4b",
+        "granite4:3b"
+      ],
+      "fallbacks": [
+        "qwen3.5:4b"
+      ]
+    },
+    "grounded": true,
+    "confidence_label": "high",
+    "answer": "Security audit logs are retained for 1 year online and 6 years in cold storage [1]. Organizations generally retain these records until they are no longer needed for administrative, legal, or operational purposes [2]. The specific retention period must be defined by the organization to support incide"
+  }
+}

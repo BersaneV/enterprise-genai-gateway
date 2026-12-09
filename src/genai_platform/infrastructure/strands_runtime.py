@@ -264,6 +264,7 @@ class StrandsAgentRuntime:
 
     def close(self, run_id: str) -> None:
         with self._lock:
+            self._precancelled.discard(run_id)  # a start() that will not come needs no marker
             run = self._runs.pop(run_id, None)
         if run is None:
             return
@@ -274,6 +275,10 @@ class StrandsAgentRuntime:
         with self._lock:
             return set(self._runs)
 
+    def precancelled_runs(self) -> set[str]:
+        with self._lock:
+            return set(self._precancelled)
+
     # --- building ---
 
     def _run(self, run_id: str) -> _Run:
@@ -283,9 +288,12 @@ class StrandsAgentRuntime:
             return self._runs[run_id]
 
     def _build(self, task: ReviewTask) -> _Run:
+        # The agents act with the roles of whoever asked, so they can never read more than the
+        # caller; the service-level role is only for callers that carry none (no authentication).
+        role = ",".join(task.roles) or self._role
         clients = [
-            MCPClient(url=self._docs_url, headers={ROLE_HEADER: self._role}),
-            MCPClient(url=self._tools_url),
+            MCPClient(url=self._docs_url, headers={ROLE_HEADER: role}),
+            MCPClient(url=self._tools_url, headers={ROLE_HEADER: role}),
         ]
         try:
             for client in clients:

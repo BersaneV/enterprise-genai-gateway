@@ -1,0 +1,164 @@
+"""The model catalog: which models exist, what they cost, who may use them, how requests are routed
+and how the gateway protects itself. Parsed and validated from plain data (no IO)."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from genai_platform.domain.quota import Limit, UsagePolicy
+
+STRATEGIES = ("static", "content", "metric")
+OBJECTIVES = ("latency", "error_rate", "cost")
+ANY_ROLE = "*"
+
+
+class CatalogError(ValueError):
+    """The catalog is not usable; the previous one stays in force."""
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    name: str
+    tier: str  # small | large (a label for people and for content routing)
+    input_cost_per_1k: float  # reference prices (USD per 1,000 tokens); local models are not billed
+    output_cost_per_1k: float
+    roles: frozenset[str]  # who may use it; "*" means every authenticated caller
+
+    def allows(self, roles: Collection[str]) -> bool:
+        return ANY_ROLE in self.roles or bool(self.roles & set(roles))
+
+    def cost(self, input_tokens: int, output_tokens: int) -> float:
+        return (
+            input_tokens * self.input_cost_per_1k + output_tokens * self.output_cost_per_1k
+        ) / 1000
+
+
+@dataclass(frozen=True)
+class RoutingConfig:
+    strategy: str
+    default: str
+    small: str
+    large: str
+    cascade: tuple[str, ...]  # fallback order; the selected model goes first, then these
+    complexity_threshold: float = 0.5
+    metric: str = "latency"
+    max_error_rate: float = 0.5
+    min_samples: int = 3
+
+
+@dataclass(frozen=True)
+class ResilienceConfig:
+    call_timeout_ms: int = 60_000
+    attempts_per_model: int = 2
+    backoff_base_ms: int = 200
+    backoff_cap_ms: int = 5_000
+    backoff_jitter: float = 0.5
+    breaker_failures: int = 3
+    breaker_reset_seconds: float = 30.0
+
+
+@dataclass(frozen=True)
+class Catalog:
+    version: str
+    models: Mapping[str, ModelSpec]
+    routing: RoutingConfig
+    resilience: ResilienceConfig
+    usage: UsagePolicy
+
+    def allowed(self, roles: Collection[str]) -> tuple[str, ...]:
+        """The models these roles may use, in catalog order."""
+        return tuple(name for name, spec in self.models.items() if spec.allows(roles))
+
+
+def _mapping(data: Any, where: str) -> Mapping[str, Any]:
+    if not isinstance(data, Mapping):
+        raise CatalogError(f"{where} must be a mapping")
+    return data
+
+
+def _number(data: Mapping[str, Any], key: str, default: float, where: str) -> float:
+    value = data.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
+        raise CatalogError(f"{where}.{key} must be a non-negative number")
+    return float(value)
+
+
+def _limit(data: Any, where: str) -> Limit | None:
+    if not data:
+        return None
+    body = _mapping(data, where)
+    try:
+        return Limit(int(body["amount"]), int(body["window_seconds"]))
+    except (KeyError, TypeError, ValueError) as error:
+        raise CatalogError(f"{where} needs positive integer amount and window_seconds") from error
+
+
+def _model(name: str, body: Any) -> ModelSpec:
+    spec = _mapping(body, f"models.{name}")
+    roles = spec.get("roles")
+    if not isinstance(roles, list) or not roles or not all(isinstance(r, str) for r in roles):
+        raise CatalogError(f"models.{name}.roles must list the roles that may use it (or '*')")
+    cost = _mapping(spec.get("cost", {}), f"models.{name}.cost")
+    return ModelSpec(
+        name,
+        str(spec.get("tier", "small")),
+        _number(cost, "input_per_1k", 0.0, f"models.{name}.cost"),
+        _number(cost, "output_per_1k", 0.0, f"models.{name}.cost"),
+        frozenset(roles),
+    )
+
+
+def parse_catalog(data: Any) -> Catalog:
+    """Validate and build a catalog; every reference to a model must name one that exists."""
+    root = _mapping(data, "catalog")
+    raw_models = _mapping(root.get("models"), "models")
+    if not raw_models:
+        raise CatalogError("models must not be empty")
+    models = {str(name): _model(str(name), body) for name, body in raw_models.items()}
+    routing = _mapping(root.get("routing"), "routing")
+    default = str(routing.get("default", ""))
+    strategy = str(routing.get("strategy", "static"))
+    if strategy not in STRATEGIES:
+        raise CatalogError(f"routing.strategy must be one of {STRATEGIES}")
+    metric = str(routing.get("metric", "latency"))
+    if metric not in OBJECTIVES:
+        raise CatalogError(f"routing.metric must be one of {OBJECTIVES}")
+    cascade = tuple(str(m) for m in routing.get("cascade", list(models)))
+    small, large = str(routing.get("small", default)), str(routing.get("large", default))
+    named = [("default", default), ("small", small), ("large", large)]
+    for where, name in [*named, *(("cascade", m) for m in cascade)]:
+        if name not in models:
+            raise CatalogError(f"routing.{where} names {name!r}, which is not in models")
+    config = RoutingConfig(
+        strategy, default, small, large, cascade,
+        _number(routing, "complexity_threshold", 0.5, "routing"), metric,
+        _number(routing, "max_error_rate", 0.5, "routing"),
+        int(_number(routing, "min_samples", 3, "routing")),
+    )  # fmt: skip
+    res = _mapping(root.get("resilience", {}), "resilience")
+    defaults = ResilienceConfig()
+    resilience = ResilienceConfig(
+        int(_number(res, "call_timeout_ms", defaults.call_timeout_ms, "resilience")),
+        int(_number(res, "attempts_per_model", defaults.attempts_per_model, "resilience")),
+        int(_number(res, "backoff_base_ms", defaults.backoff_base_ms, "resilience")),
+        int(_number(res, "backoff_cap_ms", defaults.backoff_cap_ms, "resilience")),
+        _number(res, "backoff_jitter", defaults.backoff_jitter, "resilience"),
+        int(_number(res, "breaker_failures", defaults.breaker_failures, "resilience")),
+        _number(res, "breaker_reset_seconds", defaults.breaker_reset_seconds, "resilience"),
+    )  # fmt: skip
+    if (
+        resilience.attempts_per_model < 1
+        or resilience.breaker_failures < 1
+        or resilience.call_timeout_ms < 1
+    ):
+        raise CatalogError("attempts_per_model, breaker_failures and call_timeout_ms must be >= 1")
+    if not 0 <= resilience.backoff_jitter <= 1 or resilience.breaker_reset_seconds <= 0:
+        raise CatalogError("backoff_jitter must be in [0, 1] and breaker_reset_seconds > 0")
+    limits = _mapping(root.get("limits", {}) or {}, "limits")
+    usage = UsagePolicy(
+        _limit(limits.get("tokens"), "limits.tokens"),
+        _limit(limits.get("requests"), "limits.requests"),
+    )
+    return Catalog(str(root.get("version", "0")), models, config, resilience, usage)

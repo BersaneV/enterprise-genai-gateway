@@ -27,6 +27,35 @@ def _llm_error(model: str, error: Exception) -> LLMError:
     return LLMError(f"{model}: {error}")
 
 
+CROSS_REGION_PREFIXES = ("us", "eu", "apac", "us-gov", "global")
+
+
+def inference_profile_id(model_id: str, prefix: str) -> str:
+    """The cross-Region inference profile id of a foundation model (`us.amazon.nova-lite-v1:0` for
+    `amazon.nova-lite-v1:0`): Bedrock then serves the request from whichever Region of the
+    geography has capacity. An id that already is a profile or an ARN is left alone."""
+    if prefix not in CROSS_REGION_PREFIXES:
+        raise ValueError(f"inference profile prefix must be one of {CROSS_REGION_PREFIXES}")
+    if model_id.startswith("arn:") or model_id.split(".", 1)[0] in CROSS_REGION_PREFIXES:
+        return model_id
+    return f"{prefix}.{model_id}"
+
+
+class BedrockProviders:
+    """ProviderRegistry on Bedrock: a catalog model is a Bedrock model id, called through its
+    cross-Region inference profile when a prefix is configured."""
+
+    def __init__(self, client: Any, *, inference_profile_prefix: str | None = None) -> None:
+        self._client, self._prefix = client, inference_profile_prefix
+        self._providers: dict[str, BedrockConverse] = {}
+
+    def provider(self, model: str) -> BedrockConverse:
+        if model not in self._providers:
+            target = inference_profile_id(model, self._prefix) if self._prefix else model
+            self._providers[model] = BedrockConverse(self._client, target)
+        return self._providers[model]
+
+
 class BedrockConverse:
     """Converse API: one request schema for every Bedrock chat model (messages + system blocks)."""
 

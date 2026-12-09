@@ -6,13 +6,42 @@ import { Turn, type TurnState } from '@/components/Turn'
 import { Uploads } from '@/components/Uploads'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { streamAnswer, type Citation } from '@/lib/api'
+import { ApiError, streamAnswer, type Citation } from '@/lib/api'
+import { login, useAuth } from '@/lib/auth'
 
 const EXAMPLES = [
   'Who do we notify within one hour of a SEV-1 customer data breach?',
   'How long are security audit logs retained?',
   'Can I paste customer data into a public chatbot?',
 ]
+
+/** Who the questions are asked as (development logins only: see lib/auth.ts). Switching starts over,
+ * because what a user may read decides what the answers can say. */
+function Identity({ onSwitch }: { onSwitch: () => void }) {
+  const { session, users } = useAuth()
+  if (!session) return null
+  const names = Object.keys(users)
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <label htmlFor="identity" className="text-binding-foreground/80">
+        Signed in as
+      </label>
+      <select
+        id="identity"
+        value={session.user}
+        disabled={names.length === 0}
+        onChange={(e) => void login(e.target.value).then(onSwitch)}
+        className="rounded-md border border-white/30 bg-transparent px-2 py-1 text-binding-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        {(names.length ? names : [session.user]).map((name) => (
+          <option key={name} value={name} className="bg-background text-foreground">
+            {name} ({(users[name] ?? session.roles).join(', ') || 'no role'})
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
 
 function EmptyState({ onPick }: { onPick: (q: string) => void }) {
   return (
@@ -71,7 +100,7 @@ export default function App() {
       {
         id, question: text, text: '', status: 'searching', plan: null, citations: [], confidence: 0,
         label: 'low', grounded: true, clarification: false, prompt: '', error: null,
-        answerId: null, sentAs: null, blocked: false, findings: [],
+        errorStatus: null, model: '', route: null, answerId: null, sentAs: null, blocked: false, findings: [],
       },
     ])
     try {
@@ -84,13 +113,15 @@ export default function App() {
           setConversation(a.conversation_id)
           update(id, () => ({ text: a.answer, citations: a.citations, confidence: a.confidence,
             label: a.confidence_label, grounded: a.grounded, clarification: a.clarification,
-            prompt: a.prompt, plan: a.plan, status: 'done', answerId: a.answer_id ?? null,
+            prompt: a.prompt, plan: a.plan, status: 'done', model: a.model ?? '', route: a.route ?? null,
+            answerId: a.answer_id ?? null,
             sentAs: a.question ?? null, blocked: a.blocked ?? false, findings: a.findings ?? [] }))
         },
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      update(id, () => ({ status: 'error', error: message.replace(/\.$/, '') }))
+      const status = error instanceof ApiError && error.status > 0 ? error.status : null
+      update(id, () => ({ status: 'error', error: message.replace(/\.$/, ''), errorStatus: status }))
     }
     field.current?.focus()
   }
@@ -126,6 +157,12 @@ export default function App() {
               </Button>
             ))}
           </nav>
+          <Identity
+            onSwitch={() => {
+              setTurns([])
+              setConversation(null)
+            }}
+          />
           {view === 'questions' && turns.length > 0 && (
           <Button
             size="sm"

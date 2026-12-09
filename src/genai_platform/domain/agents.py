@@ -88,6 +88,7 @@ class ReviewTask:
     question: str
     limits: Limits = field(default_factory=Limits)
     mode: str = "supervisor"
+    roles: tuple[str, ...] = ()  # the caller's roles: agents never read more than the caller
 
 
 @dataclass(frozen=True)
@@ -188,12 +189,23 @@ def verify_webhook_signature(secret: bytes, body: bytes, signature: str) -> bool
 
 @dataclass(frozen=True)
 class AccessPolicy:
-    """Which document domains each role may read. An unknown role reads nothing (fail closed)."""
+    """Which document domains each role may read, and which domain each database table belongs to
+    (so a SQL answer is held to the same rule as a passage). An unknown role or table gets nothing
+    (fail closed)."""
 
     roles: Mapping[str, frozenset[str]]
+    tables: Mapping[str, str] = field(default_factory=dict)
 
     def allows(self, role: str, domain: str) -> bool:
         return domain in self.roles.get(role, frozenset())
+
+    def allows_any(self, roles: Collection[str], domain: str) -> bool:
+        """True when at least one of the roles may read the domain."""
+        return any(self.allows(role, domain) for role in roles)
+
+    def allows_table(self, roles: Collection[str], table: str) -> bool:
+        domain = self.tables.get(table.lower())
+        return domain is not None and self.allows_any(roles, domain)
 
     def domains(self, role: str) -> Collection[str]:
         return self.roles.get(role, frozenset())

@@ -23,10 +23,12 @@ from genai_platform.application.ports import (
     Purgeable,
 )
 from genai_platform.application.security import EvaluateSecurity
+from genai_platform.domain.agents import AccessPolicy
 from genai_platform.domain.chunking import hierarchical_chunks
 from genai_platform.infrastructure.aws.audit import DynamoAuditLog
 from genai_platform.infrastructure.aws.guardrails import BedrockGuardrailEngine
 from genai_platform.infrastructure.aws.sql import RdsDataSqlExecutor
+from genai_platform.infrastructure.local.access import load_access
 from genai_platform.infrastructure.local.audit import PostgresAuditLog
 from genai_platform.infrastructure.local.guardrails import LocalGuardrailEngine, load_policy
 from genai_platform.infrastructure.local.memory import InMemoryVectorIndex
@@ -35,6 +37,12 @@ from genai_platform.presentation.cli.security import SecurityCommands, main
 
 ROOT = Path(__file__).resolve().parents[3]
 POLICY = Path(os.environ.get("POLICY_FILE", ROOT / "policies" / "guardrails.yaml"))
+ACCESS = Path(os.environ.get("ACCESS_FILE", ROOT / "policies" / "access.yaml"))
+
+
+def access_policy() -> AccessPolicy:
+    """Who may read which document domains and tables (policies/access.yaml)."""
+    return load_access(ACCESS)
 
 
 def audit_log(env: str) -> AuditLog:
@@ -82,6 +90,7 @@ def text_to_sql(
         guardrails=guardrails,
         audit=audit,
         allowed_tables=tables,
+        access=access_policy(),
     )
 
 

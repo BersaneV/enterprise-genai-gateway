@@ -9,6 +9,11 @@ POST /v1/sql-answers        text-to-SQL over the allowlisted tables, as a read-o
 POST /v1/reviews            start a compliance review by agents; GET /v1/reviews/{id}: status, trail
 GET  /v1/approvals          what waits for a human; POST .../{id}/decision approves or denies
 POST /v1/webhooks/legacy    signed events from the legacy system
+POST /v1/auth/dev-token     a development token for a listed local user (ENV=local only)
+
+Every /v1 route except the webhook and the dev-token one needs `Authorization: Bearer <JWT>` when
+the app is built with an identity provider (401 otherwise). With a gateway the answer routes also
+pass RBAC (403), the rate limit and the token quota (429), and say which model answered and why.
 """
 
 from __future__ import annotations
@@ -19,19 +24,38 @@ import logging
 import re
 import threading
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from pathlib import PurePosixPath
+from typing import Annotated, NamedTuple
 
-from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
+from starlette.types import ASGIApp, Receive, Scope, Send
 
+from genai_platform.application.gateway import ModelGateway, RoutedCall
 from genai_platform.application.governance import AnswerWithSql, SqlRejectedError
 from genai_platform.application.ingestion import IngestDocument
-from genai_platform.application.ports import AuditLog, EventPublisher, LLMError, LLMTimeoutError
+from genai_platform.application.ports import (
+    AccessDeniedError,
+    AuditLog,
+    AuthenticationError,
+    EventPublisher,
+    IdentityProvider,
+    IdentityUnavailableError,
+    LLMError,
+    LLMTimeoutError,
+    TokenIssuer,
+    UnknownModelError,
+    UsageLimitError,
+)
 from genai_platform.application.rag import (
+    AnswerEvent,
     AnswerQuestion,
+    Caller,
     DoneEvent,
     PlanEvent,
     SourcesEvent,
@@ -50,12 +74,17 @@ from genai_platform.domain.documents import (
     QuarantinedDocumentError,
     SourceDocument,
 )
+from genai_platform.domain.governance import AuditEvent
+from genai_platform.domain.identity import Principal
+from genai_platform.domain.models import CatalogError
 from genai_platform.presentation.api.schemas import (
     AnswerOut,
     ApprovalOut,
     AskRequest,
     CitationOut,
     DecisionRequest,
+    DevLoginRequest,
+    DevTokenOut,
     DocumentOut,
     ErrorOut,
     JobOut,
@@ -79,6 +108,14 @@ ERRORS: dict[int | str, dict[str, object]] = {
     504: {"model": ErrorOut, "description": "The model timed out after retries."},
 }
 
+
+ACCESS_ERRORS: dict[int | str, dict[str, object]] = {
+    401: {"model": ErrorOut, "description": "No valid bearer token."},
+    403: {"model": ErrorOut, "description": "Your roles may not use that model or document."},
+    422: {"model": ErrorOut, "description": "Invalid request, or a model not in the catalog."},
+    429: {"model": ErrorOut, "description": "Rate limit or token quota spent; see Retry-After."},
+    503: {"model": ErrorOut, "description": "The model catalog could not be loaded."},
+}
 
 REVIEW_ERRORS: dict[int | str, dict[str, object]] = {
     404: {"model": ErrorOut, "description": "No such review or approval."},
@@ -117,6 +154,101 @@ class _Registry[T]:
             return self._items.get(key)
 
 
+# Routes a caller reaches without a bearer token: liveness, the API docs, the legacy webhook (it is
+# HMAC-signed instead) and the development login (itself only mounted for ENV=local).
+OPEN_PATHS = ("/healthz", "/docs", "/redoc", "/openapi.json", "/v1/webhooks/", "/v1/auth/")
+
+
+class Admission(NamedTuple):
+    caller: Caller
+    call: RoutedCall | None
+
+
+def admit(request: AskRequest, http: Request, who: Who) -> Admission:
+    """RBAC, rate limit, token quota and routing happen here, before any model is called. It is a
+    dependency, so a refusal is an HTTP status even for the streaming route."""
+    if who is None:
+        return Admission(Caller(), None)
+    gateway: ModelGateway | None = http.app.state.gateway
+    call = gateway.open(who, request.question, model=request.model) if gateway else None
+    documents = tuple(request.documents or ())
+    return Admission(Caller(who.subject, who.roles, call, documents), call)
+
+
+Admitted = Annotated[Admission, Depends(admit)]
+
+
+class StreamStart(NamedTuple):
+    admission: Admission
+    cid: str
+    first: AnswerEvent | None
+    rest: Iterator[AnswerEvent]
+    failure: Exception | None = None  # anything but a refusal: reported inside the stream
+
+
+def start_stream(request: AskRequest, http: Request, admitted: Admitted) -> StreamStart:
+    """Run the use case up to its first event (the plan) before the response starts: that is where
+    retrieval, and with it the document RBAC, happens, so a refusal is a 403 like in the sync
+    route, not an `error` event inside a 200 stream. Any other failure keeps ending the stream with
+    an `error` event, as before."""
+    answers: AnswerQuestion = http.app.state.answers
+    cid = request.conversation_id or _new_id()
+    events = answers.stream(request.question, cid, request.max_tokens, admitted.caller)
+    try:
+        first = next(events)
+    except AccessDeniedError:
+        if admitted.call:
+            admitted.call.close()
+        raise
+    except Exception as error:
+        return StreamStart(admitted, cid, None, events, error)
+    return StreamStart(admitted, cid, first, events)
+
+
+Started = Annotated[StreamStart, Depends(start_stream)]
+
+
+class _Authenticate:
+    """Pure ASGI middleware (no buffering, so server-sent events still stream): verifies the bearer
+    token of every protected request and leaves the Principal in `request.state`."""
+
+    def __init__(self, app: ASGIApp, identity: IdentityProvider) -> None:
+        self.app, self.identity = app, identity
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if scope["type"] != "http" or any(path.startswith(p) for p in OPEN_PATHS):
+            await self.app(scope, receive, send)
+            return
+        headers = {k.decode().lower(): v.decode() for k, v in scope["headers"]}
+        scheme, _, token = headers.get("authorization", "").partition(" ")
+        try:
+            if scheme.lower() != "bearer" or not token.strip():
+                raise AuthenticationError("a bearer token is required: Authorization: Bearer <JWT>")
+            principal = await run_in_threadpool(self.identity.authenticate, token.strip())
+        except IdentityUnavailableError as error:
+            body = {"detail": f"identity provider unavailable: {error}"}
+            await JSONResponse(body, status_code=503, headers={"Retry-After": "30"})(
+                scope, receive, send
+            )
+            return
+        except AuthenticationError as error:
+            response = JSONResponse(
+                {"detail": str(error)}, status_code=401, headers={"WWW-Authenticate": "Bearer"}
+            )
+            await response(scope, receive, send)
+            return
+        scope.setdefault("state", {})["principal"] = principal
+        await self.app(scope, receive, send)
+
+
+def current_principal(request: Request) -> Principal | None:
+    return getattr(request.state, "principal", None)
+
+
+Who = Annotated[Principal | None, Depends(current_principal)]
+
+
 def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
     *,
     answers: AnswerQuestion,
@@ -127,16 +259,43 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
     events: EventPublisher | None = None,
     webhook_secret: bytes | None = None,
     workers: int = 4,
+    gateway: ModelGateway | None = None,
+    identity: IdentityProvider | None = None,
+    issuer: TokenIssuer | None = None,
+    dev_users: Mapping[str, Sequence[str]] | None = None,
 ) -> FastAPI:
+    if gateway is not None and identity is None:
+        raise ValueError("a gateway meters and authorises per user: it needs an identity provider")
     app = FastAPI(
         title="Enterprise GenAI Gateway",
         version="0.2.0",
         summary="Grounded answers with citations over the indexed corpus.",
     )
+    app.state.gateway = gateway
+    app.state.answers = answers
+    if identity is not None:
+        app.add_middleware(_Authenticate, identity=identity)
     pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="api-work")
     review_pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="review")
     jobs: _Registry[JobOut] = _Registry()
     documents: _Registry[DocumentOut] = _Registry()
+
+    @app.exception_handler(AccessDeniedError)
+    def _denied(_: Request, error: AccessDeniedError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=403)
+
+    @app.exception_handler(UsageLimitError)
+    def _limited(_: Request, error: UsageLimitError) -> JSONResponse:
+        headers = {"Retry-After": str(error.retry_after)}
+        return JSONResponse({"detail": str(error)}, status_code=429, headers=headers)
+
+    @app.exception_handler(CatalogError)
+    def _no_catalog(_: Request, error: CatalogError) -> JSONResponse:
+        return JSONResponse({"detail": f"model catalog unavailable: {error}"}, status_code=503)
+
+    @app.exception_handler(UnknownModelError)
+    def _unknown_model(_: Request, error: UnknownModelError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=422)
 
     @app.exception_handler(LLMTimeoutError)
     def _timeout(_: Request, error: LLMTimeoutError) -> JSONResponse:
@@ -146,27 +305,41 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
     def _failed(_: Request, error: LLMError) -> JSONResponse:
         return JSONResponse({"detail": f"model failed: {error}"}, status_code=502)
 
-    def _answer(request: AskRequest) -> AnswerOut:
+    def _answer(request: AskRequest, caller: Caller, call: RoutedCall | None) -> AnswerOut:
         cid = request.conversation_id or _new_id()
-        answer = answers.execute(request.question, cid, request.max_tokens)
-        return AnswerOut.of(answer, cid, answers.model)
+        try:
+            answer = answers.execute(request.question, cid, request.max_tokens, caller)
+            return AnswerOut.of(
+                answer, cid, call.model if call else answers.model, call.info() if call else None
+            )
+        finally:
+            if call:
+                call.close()
 
     @app.get("/healthz", include_in_schema=False)
     def health() -> dict[str, str]:
         return {"status": "ok", "model": answers.model}
 
-    @app.post("/v1/answers", responses=ERRORS, tags=["answers"])
-    def answer(request: AskRequest) -> AnswerOut:
+    @app.post("/v1/answers", responses=ERRORS | ACCESS_ERRORS, tags=["answers"])
+    def answer(request: AskRequest, admitted: Admitted) -> AnswerOut:
         """Answer synchronously from the indexed documents, with citations."""
-        return _answer(request)
+        return _answer(request, *admitted)
 
-    @app.post("/v1/answers/stream", response_class=EventSourceResponse, tags=["answers"])
-    def stream(request: AskRequest) -> Iterator[ServerSentEvent]:
+    @app.post(
+        "/v1/answers/stream",
+        response_class=EventSourceResponse,
+        responses=ACCESS_ERRORS,
+        tags=["answers"],
+    )
+    def stream(request: AskRequest, started: Started) -> Iterator[ServerSentEvent]:
         """Server-sent events: `plan`, `sources`, one `token` per chunk, then `done` with the full
-        answer (same body as the synchronous route). Failures end the stream with `error`."""
-        cid = request.conversation_id or _new_id()
+        answer (same body as the synchronous route). Failures end the stream with `error`;
+        a refusal (401, 403, 422, 429) is a status code, because it comes before the stream."""
+        call, cid = started.admission.call, started.cid
         try:
-            for event in answers.stream(request.question, cid, request.max_tokens):
+            if started.failure is not None:
+                raise started.failure
+            for event in chain([started.first], started.rest):
                 match event:
                     case PlanEvent(plan):
                         yield ServerSentEvent(event="plan", data=PlanOut.of(plan))
@@ -181,8 +354,10 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
                     case TokenEvent(text):
                         yield ServerSentEvent(event="token", data=TokenOut(text=text))
                     case DoneEvent(final):
+                        model = call.model if call else answers.model
+                        route = call.info() if call else None
                         yield ServerSentEvent(
-                            event="done", data=AnswerOut.of(final, cid, answers.model)
+                            event="done", data=AnswerOut.of(final, cid, model, route)
                         )
         except LLMTimeoutError as error:
             yield ServerSentEvent(event="error", data=ErrorOut(detail=f"model timed out: {error}"))
@@ -192,6 +367,9 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
             log.exception("answer stream failed")
             detail = f"internal error ({type(error).__name__}); the answer was not completed"
             yield ServerSentEvent(event="error", data=ErrorOut(detail=detail))
+        finally:
+            if call:
+                call.close()
 
     def _run(key: str, work: Callable[[], AnswerOut]) -> None:
         jobs.put(key, JobOut(id=key, status="running"))
@@ -200,12 +378,13 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
         except Exception as error:
             jobs.put(key, JobOut(id=key, status="failed", error=f"{type(error).__name__}: {error}"))
 
-    @app.post("/v1/answer-jobs", status_code=202, tags=["answers"])
-    def submit(request: AskRequest) -> JobOut:
-        """Queue an answer; poll `GET /v1/answer-jobs/{job_id}` until it succeeds or fails."""
+    @app.post("/v1/answer-jobs", status_code=202, responses=ACCESS_ERRORS, tags=["answers"])
+    def submit(request: AskRequest, admitted: Admitted) -> JobOut:
+        """Queue an answer; poll `GET /v1/answer-jobs/{job_id}` until it succeeds or fails. The
+        caller is admitted now (403, 429), so a refusal never turns into a failed job."""
         key = _new_id()
         job = jobs.put(key, JobOut(id=key, status="queued"))
-        pool.submit(_run, job.id, lambda: _answer(request))
+        pool.submit(_run, job.id, lambda: _answer(request, *admitted))
         return job
 
     @app.get("/v1/answer-jobs/{job_id}", responses={404: {"model": ErrorOut}}, tags=["answers"])
@@ -279,16 +458,22 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
 
     @app.post(
         "/v1/sql-answers",
-        responses={422: {"model": ErrorOut}, 503: {"model": ErrorOut}},
+        responses={
+            403: {"model": ErrorOut, "description": "Your roles may not read a table it needs."},
+            422: {"model": ErrorOut},
+            503: {"model": ErrorOut},
+        },
         tags=["governance"],
     )
-    def sql_answer(request: SqlRequest) -> SqlAnswerOut:
+    def sql_answer(request: SqlRequest, who: Who) -> SqlAnswerOut:
         """Deterministic answers: the model writes one SELECT over the allowlisted tables and it
-        runs as a database role that can only read them. Refusals are audited (422)."""
+        runs as a database role that can only read them, and only the tables your roles may read
+        (403). Refusals are audited (422, 403)."""
         if sql is None:
             raise HTTPException(503, "text-to-SQL is not configured")
         try:
-            return SqlAnswerOut.of(sql.execute(request.question))
+            roles, subject = (who.roles, who.subject) if who else (None, "")
+            return SqlAnswerOut.of(sql.execute(request.question, roles=roles, subject=subject))
         except SqlRejectedError as error:
             raise HTTPException(422, f"{error.reason} (answer_id {error.answer_id})") from error
 
@@ -298,13 +483,21 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
         return reviews
 
     @app.post("/v1/reviews", status_code=202, responses=REVIEW_ERRORS, tags=["reviews"])
-    def start_review(request: ReviewRequest) -> ReviewOut:
+    def start_review(request: ReviewRequest, who: Who) -> ReviewOut:
         """Start a compliance review by the agents. It runs in the background and may pause for a
         human approval (`awaiting_approval`); poll `GET /v1/reviews/{id}`."""
         service = _reviews()
         limits = Limits(**request.limits.model_dump()) if request.limits else None
+        requester = who.subject if who else request.requester  # a verified name beats a typed one
+        roles = tuple(sorted(who.roles)) if who else ()
+        if who is not None and not roles:  # the agents would have nothing to act with
+            message = f"a review needs a role; {who.subject!r} has none"
+            if audit:
+                detail = {"kind": "review", "resource": "/v1/reviews", "roles": []}
+                audit.record(AuditEvent("access_denied", who.subject, message, detail))
+            raise AccessDeniedError(message, kind="review", resource="/v1/reviews")
         record = service.create(
-            request.question, requester=request.requester, limits=limits, mode=request.mode
+            request.question, requester=requester, limits=limits, mode=request.mode, roles=roles
         )
         review_pool.submit(service.run, record.id)
         return ReviewOut.of(record)
@@ -335,14 +528,15 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
         responses=REVIEW_ERRORS,
         tags=["reviews"],
     )
-    def decide(approval_id: str, request: DecisionRequest) -> ReviewOut:
+    def decide(approval_id: str, request: DecisionRequest, who: Who) -> ReviewOut:
         """Approve or deny once. The review resumes in the background; a second decision is a 409.
-        `decided_by` is audited as given: production authentication is out of scope."""
+        `decided_by` is the authenticated subject when the API has an identity provider, else it is
+        audited as given."""
         service = _reviews()
         try:
             review_id, decision = service.claim(
-                approval_id, approved=request.decision == "approve", decided_by=request.decided_by,
-                note=request.note,
+                approval_id, approved=request.decision == "approve",
+                decided_by=who.subject if who else request.decided_by, note=request.note,
             )  # fmt: skip
         except UnknownApproval as error:
             raise HTTPException(404, f"no approval {approval_id}") from error
@@ -350,6 +544,22 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
             raise HTTPException(409, str(error)) from error
         review_pool.submit(service.resume, review_id, decision)
         return ReviewOut.of(service.get(review_id))
+
+    if issuer is not None and dev_users is not None:
+
+        @app.get("/v1/auth/dev-users", tags=["auth"])
+        def dev_user_list() -> dict[str, list[str]]:
+            """The local development users and their roles (a route of ENV=local only)."""
+            return {name: list(roles) for name, roles in dev_users.items()}
+
+        @app.post("/v1/auth/dev-token", responses={404: {"model": ErrorOut}}, tags=["auth"])
+        def dev_token(request: DevLoginRequest) -> DevTokenOut:
+            """A one-hour token for a listed development user (production: Cognito)."""
+            if request.username not in dev_users:
+                raise HTTPException(404, f"no development user {request.username!r}")
+            roles = list(dev_users[request.username])
+            token = issuer.issue(request.username, roles, ttl_seconds=3600)
+            return DevTokenOut(access_token=token, subject=request.username, roles=roles)
 
     @app.post("/v1/webhooks/legacy", status_code=202, responses=WEBHOOK_ERRORS, tags=["events"])
     async def legacy_webhook(request: Request) -> WebhookAccepted:

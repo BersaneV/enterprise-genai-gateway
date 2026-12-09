@@ -242,10 +242,19 @@ def test_api_composition_wires_bedrock_in_aws(monkeypatch: pytest.MonkeyPatch) -
         "BEDROCK_MODEL_ID": "amazon.nova-lite-v1:0",
         "GUARDRAIL_ID": "gr-test",
         "AUDIT_TABLE": "audit",
+        "COGNITO_REGION": "us-east-1",
+        "COGNITO_USER_POOL_ID": "us-east-1_example",
+        "COGNITO_CLIENT_ID": "client-1",
+        "QUOTA_TABLE": "quota",
+        "APPCONFIG_APPLICATION": "gateway",
+        "APPCONFIG_ENVIRONMENT": "prod",
+        "APPCONFIG_PROFILE": "models",
     }.items():
         monkeypatch.setenv(key, value)
     client = TestClient(composition.create())
     assert client.get("/healthz").json() == {"status": "ok", "model": "amazon.nova-lite-v1:0"}
+    # the composed API is never anonymous: no token, no answer (and no AWS call is needed to say so)
+    assert client.post("/v1/answers", json={"question": "What is AC-7?"}).status_code == 401
 
 
 def test_api_composition_wires_ollama_locally(
@@ -255,6 +264,10 @@ def test_api_composition_wires_ollama_locally(
     monkeypatch.setenv("CHAT_MODEL", "qwen3.5:4b")
     client = TestClient(composition.create())
     assert client.get("/healthz").json() == {"status": "ok", "model": "qwen3.5:4b"}
+    assert client.post("/v1/answers", json={"question": "What is AC-7?"}).status_code == 401
+    login = client.post("/v1/auth/dev-token", json={"username": "ana"})
+    assert login.status_code == 200
+    assert login.json()["roles"] == ["employee"]
 
 
 def test_keyword_search_query_can_use_the_gin_index(database_url: str) -> None:

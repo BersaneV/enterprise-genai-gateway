@@ -1,7 +1,13 @@
-# Who may read which document domains through the agents' tools (docs-search MCP server).
-# A role that is not listed reads nothing. The role reaches the server as the `x-gateway-role` header,
-# a stand-in for a verified identity claim (production authentication is out of scope).
+# Who may read which document domains: through the answers API (the roles of the verified token) and
+# through the agents' tools (docs-search and enterprise-tools MCP servers, where the role arrives as the
+# `x-gateway-role` header). A role that is not listed reads nothing; neither does a table that is not
+# listed under `tables`.
 version: 1.0.0
+# `uploads` is the domain of documents added through POST /v1/documents: every listed role may read them.
 roles:
-  employee: [identity, security-policy, incident-response, training]
-  compliance-analyst: [identity, security-policy, incident-response, training, records-management, security-controls]
+  employee: [identity, security-policy, incident-response, training, uploads]
+  compliance-analyst: [identity, security-policy, incident-response, training, records-management, security-controls, uploads]
+# The domain each text-to-SQL table belongs to: a role may query a table only if it may read its domain.
+tables:
+  security_controls: security-controls
+  retention_schedule: records-management

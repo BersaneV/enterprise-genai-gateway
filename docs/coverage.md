@@ -20,9 +20,9 @@ Skill descriptions are short paraphrases; the official wording is in the guide.
 | 1.1.1 | Architecture aligned to business needs and technical constraints | D | 10 | planned |  |
 | 1.1.2 | Proof of concept validating feasibility, performance and value | E | 2 | done | `evals/reports/slice-02/slice-02-answers.md` `src/genai_platform/presentation/cli/answers.py` `tests/oracle/test_golden_answers.py` `evals/reports/slice-02/README.md` |
 | 1.1.3 | Standardized components (Well-Architected Generative AI Lens) | D | 10 | planned |  |
-| 1.2.1 | FM selection through benchmarks and capability analysis | E | 5 | planned |  |
-| 1.2.2 | Dynamic model selection and provider switching without code changes (AppConfig) | E | 5 | planned |  |
-| 1.2.3 | Resilience: circuit breakers, cross-Region inference, graceful degradation | E | 5 | planned |  |
+| 1.2.1 | FM selection through benchmarks and capability analysis | E | 5 | done | `src/genai_platform/application/benchmark.py` `src/genai_platform/presentation/cli/gateway.py` `tests/test_gateway_bench.py` `evals/reports/slice-05a/bench.md` |
+| 1.2.2 | Dynamic model selection and provider switching without code changes (AppConfig) | E | 5 | done | `src/genai_platform/infrastructure/local/catalog.py` `src/genai_platform/infrastructure/aws/appconfig.py` `policies/models.yaml` `tests/oracle/test_gateway_api.py` `tests/test_gateway_aws_adapters.py` |
+| 1.2.3 | Resilience: circuit breakers, cross-Region inference, graceful degradation | E | 5 | done | `src/genai_platform/domain/resilience.py` `src/genai_platform/application/gateway.py` `src/genai_platform/infrastructure/aws/bedrock.py` `tests/oracle/test_gateway_resilience.py` `tests/test_gateway_aws_adapters.py` `evals/reports/slice-05a/demo-transcript.md` |
 | 1.2.4 | FM customization lifecycle: LoRA adapters, model registry, rollback, retirement | E | 8 | planned |  |
 | 1.3.1 | Data validation workflows with quality metrics | E | 1 | done | `src/genai_platform/domain/quality.py` `tests/test_ingestion_units.py` |
 | 1.3.2 | Processing of text, image, audio and tabular data | E | 1 | done | `src/genai_platform/infrastructure/local/parsers.py` `src/genai_platform/infrastructure/local/docling.py` `tests/contract/test_parser_contract.py` `tests/test_ingestion_review.py` |
@@ -59,16 +59,16 @@ Skill descriptions are short paraphrases; the official wording is in the guide.
 | 2.1.7 | MCP servers: stateless on Lambda, complex on ECS, MCP clients | E | 4 | done | `src/genai_platform/presentation/mcp/__init__.py` `src/genai_platform/presentation/mcp/docs_search.py` `src/genai_platform/presentation/mcp/enterprise_tools.py` `docs/mcp-servers.md` `tests/oracle/test_mcp_protocol.py` |
 | 2.2.1 | FM deployment options: on-demand, provisioned throughput, SageMaker endpoints | I | 9 | planned |  |
 | 2.2.2 | LLM deployment challenges: GPU, memory and token capacity in containers | D | 10 | planned |  |
-| 2.2.3 | Deployment optimization: smaller models, API-based model cascading | E | 5 | planned |  |
+| 2.2.3 | Deployment optimization: smaller models, API-based model cascading | E | 5 | done | `src/genai_platform/application/routing.py` `src/genai_platform/application/gateway.py` `policies/models.yaml` `tests/oracle/test_gateway_api.py` `evals/reports/slice-05a/bench.md` `evals/reports/slice-05a/demo-transcript.md` |
 | 2.3.1 | Enterprise connectivity: legacy APIs, event-driven loose coupling | E | 4 | done | `tools/legacy_mock/app.py` `src/genai_platform/infrastructure/legacy.py` `tests/oracle/test_legacy_integration.py` |
 | 2.3.2 | GenAI added to existing apps: webhooks, EventBridge integrations | E | 4 | done | `src/genai_platform/infrastructure/aws/events.py` `src/genai_platform/infrastructure/local/events.py` `src/genai_platform/presentation/api/app.py` `tests/oracle/test_legacy_integration.py` `tests/oracle/test_reviews_api.py` |
-| 2.3.3 | Secure access: identity federation, RBAC for models and data, least privilege | E | 5 | planned |  |
+| 2.3.3 | Secure access: identity federation, RBAC for models and data, least privilege | E | 5 | done | `src/genai_platform/infrastructure/local/identity.py` `src/genai_platform/infrastructure/aws/identity.py` `policies/access.yaml` `src/genai_platform/application/rag.py` `src/genai_platform/application/governance.py` `tests/oracle/test_gateway_api.py` `tests/test_gateway_sql_rbac.py` `tests/test_gateway_aws_adapters.py` |
 | 2.3.4 | Cross-environment compliance: Outposts, Wavelength, on-premises routing | D | 10 | planned |  |
-| 2.3.5 | CI/CD and GenAI gateway: tests, security scans, rollback, central abstraction | E | 5 | planned |  |
+| 2.3.5 | CI/CD and GenAI gateway: tests, security scans, rollback, central abstraction | E | 9 | planned |  |
 | 2.4.1 | Synchronous and asynchronous model calls with request validation | E | 2 | done | `src/genai_platform/presentation/api/app.py` `src/genai_platform/presentation/api/schemas.py` `tests/oracle/test_api.py` `evals/reports/slice-02/api-job.json` |
 | 2.4.2 | Real-time streaming (server-sent events) | E | 2 | done | `src/genai_platform/presentation/api/app.py` `apps/web/src/lib/api.ts` `tests/oracle/test_api.py` `evals/reports/slice-02/api-stream.sse` |
-| 2.4.3 | Resilient FM calls: backoff, rate limiting, fallbacks, tracing | E | 5 | planned |  |
-| 2.4.4 | Model routing: static, content-based and metrics-based | E | 5 | planned |  |
+| 2.4.3 | Resilient FM calls: backoff, rate limiting, fallbacks, tracing | E | 5 | done | `src/genai_platform/domain/resilience.py` `src/genai_platform/application/gateway.py` `tests/oracle/test_gateway_resilience.py` `tests/test_gateway_units.py` `evals/reports/slice-05a/demo-transcript.md` |
+| 2.4.4 | Model routing: static, content-based and metrics-based | E | 5 | done | `src/genai_platform/application/routing.py` `src/genai_platform/domain/routing.py` `tests/oracle/test_gateway_api.py` `evals/reports/slice-05a/demo-transcript.md` |
 | 2.5.1 | FM API interfaces: streaming, token limits, timeout retries | E | 2 | done | `src/genai_platform/application/rag.py` `src/genai_platform/presentation/api/schemas.py` `tests/test_rag_units.py` `tests/oracle/test_api.py` `tests/contract/test_llm_provider_contract.py` |
 | 2.5.2 | Accessible AI interfaces: UI components, OpenAPI | E | 2 | done | `apps/web/src/App.tsx` `apps/web/src/App.test.tsx` `apps/web/e2e/slice-02.spec.ts` `apps/web/DESIGN.md` `docs/openapi.json` |
 | 2.5.3 | Business system enhancement: document processing, Bedrock Data Automation | E | 1 | done | `src/genai_platform/infrastructure/aws/textract.py` `src/genai_platform/infrastructure/local/docling.py` `tests/contract/test_parser_contract.py` `tests/test_ingestion_units.py` |
@@ -103,7 +103,7 @@ Skill descriptions are short paraphrases; the official wording is in the guide.
 | ID | Skill | Level | Slice | Status | Evidence |
 |---|---|---|---|---|---|
 | 4.1.1 | Token efficiency: estimation, context pruning, response limits | E | 5 | planned |  |
-| 4.1.2 | Cost-effective model selection: tiering by query complexity | E | 5 | planned |  |
+| 4.1.2 | Cost-effective model selection: tiering by query complexity | E | 5 | done | `src/genai_platform/domain/routing.py` `src/genai_platform/application/routing.py` `tests/oracle/test_gateway_api.py` `evals/reports/slice-05a/bench.md` |
 | 4.1.3 | Throughput and utilization: batching, capacity planning | E | 5 | planned |  |
 | 4.1.4 | Caching: semantic cache, request hashing, prompt caching | E | 5 | planned |  |
 | 4.2.1 | Latency and cost balance: streaming, parallel requests, benchmarking | E | 5 | planned |  |
