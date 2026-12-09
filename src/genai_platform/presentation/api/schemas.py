@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from genai_platform.application.governance import SqlAnswer
 from genai_platform.domain.answers import (
     Answer,
     Citation,
@@ -13,6 +16,8 @@ from genai_platform.domain.answers import (
     confidence_label,
     estimate_tokens,
 )
+from genai_platform.domain.governance import AuditEvent
+from genai_platform.domain.guardrails import Finding
 
 MAX_INPUT_TOKENS = (
     1000  # question budget; context and history have their own budget in the use case
@@ -83,7 +88,21 @@ class TokenOut(BaseModel):
     text: str
 
 
+class FindingOut(BaseModel):
+    kind: str = Field(description="prompt_injection, forbidden_topic, toxicity, pii or ungrounded.")
+    detail: str = Field(description="The rule, entity type or detector that fired.")
+    score: float
+
+    @classmethod
+    def of(cls, f: Finding) -> FindingOut:
+        return cls(kind=f.kind, detail=f.detail, score=f.score)
+
+
 class AnswerOut(BaseModel):
+    answer_id: str = Field(description="Key of the audit record; GET .../{answer_id}/lineage.")
+    question: str = Field(description="The question as sent to the model, PII masked.")
+    blocked: bool = Field(description="A guardrail stopped the request; `answer` says why.")
+    findings: list[FindingOut] = Field(description="What the guardrails found (and masked).")
     answer: str
     grounded: bool = Field(description="False when no indexed passage supports an answer.")
     clarification: bool = Field(description="The answer is a clarifying question.")
@@ -98,6 +117,10 @@ class AnswerOut(BaseModel):
     @classmethod
     def of(cls, a: Answer, conversation_id: str, model: str) -> AnswerOut:
         return cls(
+            answer_id=a.id,
+            question=a.question,
+            blocked=a.blocked,
+            findings=[FindingOut.of(f) for f in a.findings],
             answer=a.text,
             grounded=a.grounded,
             clarification=a.clarification,
@@ -122,10 +145,79 @@ class DocumentOut(BaseModel):
     id: str
     filename: str
     doc_id: str
-    status: Literal["queued", "processing", "indexed", "failed"]
+    status: Literal["queued", "processing", "indexed", "quarantined", "failed"]
     chunks: int = 0
     error: str | None = None
 
 
 class ErrorOut(BaseModel):
     detail: str
+
+
+class LineageLinkOut(BaseModel):
+    number: int
+    doc_id: str
+    version: str
+    content_hash: str = Field(description="SHA-256 of the document version that was indexed.")
+    chunk_hash: str = Field(description="SHA-256 of the passage (and its parent) as indexed.")
+    passage: str = Field(description="The cited passage, PII masked.")
+
+
+class AuditEventOut(BaseModel):
+    kind: str
+    reason: str
+    at: datetime | None
+
+
+class LineageOut(BaseModel):
+    """answer -> cited passage -> document -> version, with the prompt, model and policy used."""
+
+    answer_id: str
+    created_at: datetime | None
+    question: str
+    prompt: str
+    model: str
+    policy: str
+    grounded: bool
+    blocked: bool
+    links: list[LineageLinkOut]
+    findings: list[FindingOut]
+    events: list[AuditEventOut]
+
+    @classmethod
+    def of(cls, answer_id: str, events: Sequence[AuditEvent]) -> LineageOut | None:
+        record = next((e for e in events if e.kind == "answer"), None)
+        if record is None:
+            return None
+        d = record.detail
+        return cls(
+            answer_id=answer_id,
+            created_at=record.at,
+            question=str(d.get("question", "")),
+            prompt=str(d.get("prompt", "")),
+            model=str(d.get("model", "")),
+            policy=str(d.get("policy", "")),
+            grounded=bool(d.get("grounded")),
+            blocked=bool(d.get("blocked")),
+            links=[LineageLinkOut(**link) for link in d.get("links", [])],
+            findings=[FindingOut(**f) for f in d.get("findings", [])],
+            events=[AuditEventOut(kind=e.kind, reason=e.reason, at=e.at) for e in events],
+        )
+
+
+class SqlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: Question = Field(examples=["Which records does People Operations own?"])
+
+
+class SqlAnswerOut(BaseModel):
+    answer_id: str
+    question: str = Field(description="The question as sent to the model, PII masked.")
+    sql: str = Field(description="The generated SELECT, run as the read-only database role.")
+    columns: list[str]
+    rows: list[list[Any]]
+
+    @classmethod
+    def of(cls, a: SqlAnswer) -> SqlAnswerOut:
+        return cls(answer_id=a.id, question=a.question, sql=a.sql, columns=a.columns, rows=a.rows)

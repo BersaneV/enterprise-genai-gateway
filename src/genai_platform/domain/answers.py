@@ -7,6 +7,10 @@ import math
 import re
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from genai_platform.domain.guardrails import Finding
 
 NO_EVIDENCE = "No evidence found in the indexed documents to answer this question."
 NO_EVIDENCE_MARKER = "NO_EVIDENCE"  # what the answer prompt tells the model to reply with
@@ -71,6 +75,10 @@ class Answer:
     plan: QueryPlan
     prompt: str = ""
     clarification: bool = False
+    id: str = ""  # audit and lineage key
+    question: str = ""  # the question as sent to the model (PII masked)
+    blocked: bool = False  # stopped by a guardrail; `text` says why
+    findings: tuple[Finding, ...] = ()
 
 
 @dataclass(frozen=True)

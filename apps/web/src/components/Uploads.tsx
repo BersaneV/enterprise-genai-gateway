@@ -9,6 +9,7 @@ const TONE: Record<DocumentStatus['status'], string> = {
   queued: 'text-muted-foreground',
   processing: 'text-amber',
   indexed: 'text-tick',
+  quarantined: 'text-pencil',
   failed: 'text-pencil',
 }
 

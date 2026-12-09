@@ -1,11 +1,12 @@
-# Governed prompt: changes go through a pull request reviewed by the owners in .github/CODEOWNERS.
+# Governed prompt: changes go through a pull request; CODEOWNERS asks the owners to review it, but
+# branch protection is off (solo repository), so `approved` here is a release state, not proof of review.
+# See prompts/README.md.
 name: query-planner
 owner: "@BersaneV"
 versions:
   - version: 1.0.0
     status: approved
-    approved_by: "@BersaneV"
-    approved_on: "2026-12-08"
+    approval: "pending: CODEOWNERS review is required at merge; branch protection is not enabled in this solo repository, so no review has happened"
     changelog: First governed version (slice 2).
     variables: [history, question]
     system: |
@@ -25,8 +26,7 @@ versions:
       Example: {{"rewritten": "account lockout after failed logons", "expansions": ["AC-7 unsuccessful logon attempts"], "sub_questions": []}}
   - version: 1.1.0
     status: approved
-    approved_by: "@BersaneV"
-    approved_on: "2026-12-08"
+    approval: "pending: CODEOWNERS review is required at merge; branch protection is not enabled in this solo repository, so no review has happened"
     changelog: >-
       Keep the user's wording and never invent control identifiers (1.0.0 rewrote "USB drive"
       into "NIST SP 800-53 controls" and made up "SIU-2"; see evals/reports/slice-02).

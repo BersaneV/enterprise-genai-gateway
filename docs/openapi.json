@@ -332,12 +332,140 @@
           }
         }
       }
+    },
+    "/v1/answers/{answer_id}/lineage": {
+      "get": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Lineage",
+        "description": "Which passages of which document versions an answer cited, with the prompt version,\nmodel and guardrail policy used, and the audit events about it.",
+        "operationId": "lineage_v1_answers__answer_id__lineage_get",
+        "parameters": [
+          {
+            "name": "answer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Answer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineageOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sql-answers": {
+      "post": {
+        "tags": [
+          "governance"
+        ],
+        "summary": "Sql Answer",
+        "description": "Deterministic answers: the model writes one SELECT over the allowlisted tables and it\nruns as a database role that can only read them. Refusals are audited (422).",
+        "operationId": "sql_answer_v1_sql_answers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlAnswerOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
       "AnswerOut": {
         "properties": {
+          "answer_id": {
+            "type": "string",
+            "title": "Answer Id",
+            "description": "Key of the audit record; GET .../{answer_id}/lineage."
+          },
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "The question as sent to the model, PII masked."
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked",
+            "description": "A guardrail stopped the request; `answer` says why."
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Findings",
+            "description": "What the guardrails found (and masked)."
+          },
           "answer": {
             "type": "string",
             "title": "Answer"
@@ -394,6 +522,10 @@
         },
         "type": "object",
         "required": [
+          "answer_id",
+          "question",
+          "blocked",
+          "findings",
           "answer",
           "grounded",
           "clarification",
@@ -446,6 +578,37 @@
           "question"
         ],
         "title": "AskRequest"
+      },
+      "AuditEventOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "reason",
+          "at"
+        ],
+        "title": "AuditEventOut"
       },
       "Body_upload_v1_documents_post": {
         "properties": {
@@ -541,6 +704,7 @@
               "queued",
               "processing",
               "indexed",
+              "quarantined",
               "failed"
             ],
             "title": "Status"
@@ -583,6 +747,31 @@
           "detail"
         ],
         "title": "ErrorOut"
+      },
+      "FindingOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "prompt_injection, forbidden_topic, toxicity, pii or ungrounded."
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "The rule, entity type or detector that fired."
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "detail",
+          "score"
+        ],
+        "title": "FindingOut"
       },
       "HTTPValidationError": {
         "properties": {
@@ -642,6 +831,128 @@
         ],
         "title": "JobOut"
       },
+      "LineageLinkOut": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "doc_id": {
+            "type": "string",
+            "title": "Doc Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash",
+            "description": "SHA-256 of the document version that was indexed."
+          },
+          "chunk_hash": {
+            "type": "string",
+            "title": "Chunk Hash",
+            "description": "SHA-256 of the passage (and its parent) as indexed."
+          },
+          "passage": {
+            "type": "string",
+            "title": "Passage",
+            "description": "The cited passage, PII masked."
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "doc_id",
+          "version",
+          "content_hash",
+          "chunk_hash",
+          "passage"
+        ],
+        "title": "LineageLinkOut"
+      },
+      "LineageOut": {
+        "properties": {
+          "answer_id": {
+            "type": "string",
+            "title": "Answer Id"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "policy": {
+            "type": "string",
+            "title": "Policy"
+          },
+          "grounded": {
+            "type": "boolean",
+            "title": "Grounded"
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/LineageLinkOut"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEventOut"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer_id",
+          "created_at",
+          "question",
+          "prompt",
+          "model",
+          "policy",
+          "grounded",
+          "blocked",
+          "links",
+          "findings",
+          "events"
+        ],
+        "title": "LineageOut",
+        "description": "answer -> cited passage -> document -> version, with the prompt, model and policy used."
+      },
       "PlanOut": {
         "properties": {
           "original": {
@@ -675,6 +986,67 @@
           "sub_questions"
         ],
         "title": "PlanOut"
+      },
+      "SqlAnswerOut": {
+        "properties": {
+          "answer_id": {
+            "type": "string",
+            "title": "Answer Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "The question as sent to the model, PII masked."
+          },
+          "sql": {
+            "type": "string",
+            "title": "Sql",
+            "description": "The generated SELECT, run as the read-only database role."
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "rows": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer_id",
+          "question",
+          "sql",
+          "columns",
+          "rows"
+        ],
+        "title": "SqlAnswerOut"
+      },
+      "SqlRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Question",
+            "examples": [
+              "Which records does People Operations own?"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "SqlRequest"
       },
       "ValidationError": {
         "properties": {

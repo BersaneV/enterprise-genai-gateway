@@ -11,12 +11,15 @@ import json
 import logging
 import re
 import time
+import uuid
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 
 from genai_platform.application.ports import (
+    AuditLog,
     ConversationStore,
     Embedder,
+    GuardrailEngine,
     KeywordSearchable,
     LLMError,
     LLMProvider,
@@ -38,11 +41,15 @@ from genai_platform.domain.answers import (
     numbered_context,
     reciprocal_rank_fusion,
 )
-from genai_platform.domain.documents import SearchHit
+from genai_platform.domain.documents import SearchHit, chunk_hash
+from genai_platform.domain.governance import AuditEvent, LineageLink
+from genai_platform.domain.guardrails import Finding, GuardResult
 
 ANSWER_PROMPT = "rag-answer"
 PLANNER_PROMPT = "query-planner"
 MAX_QUERIES = 6
+REFUSAL = "This request was blocked by the content policy ({reason})."
+_BOUNDARY = re.compile(r"(?<=[.!?])\s+|\n+")
 log = logging.getLogger(__name__)
 
 
@@ -78,6 +85,66 @@ class _Prepared:
     confidence: float
     template: PromptTemplate
     messages: tuple[Message, ...]
+    links: tuple[LineageLink, ...] = ()
+
+
+@dataclass
+class _Release:
+    """Release the model's text sentence by sentence: a sentence leaves only once it is complete,
+    has passed the output guardrail and the reply has not turned into the NO_EVIDENCE marker.
+
+    The split depends only on the text, never on how it was chunked, so a streamed answer and a
+    synchronous one come out the same, and what was sent is always the final answer.
+    """
+
+    guard: GuardrailEngine | None
+    sources: Sequence[str]
+    query: str
+    pending: str = ""
+    released: list[str] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+    marker: bool = False
+    blocked: GuardResult | None = None
+
+    @property
+    def stopped(self) -> bool:
+        return self.marker or self.blocked is not None
+
+    def feed(self, chunk: str) -> list[str]:
+        out: list[str] = []
+        self.pending += chunk
+        while not self.stopped and (boundary := _BOUNDARY.search(self.pending)):
+            segment, self.pending = (
+                self.pending[: boundary.end()],
+                self.pending[boundary.end() :],
+            )
+            out += self._release(segment)
+        if NO_EVIDENCE_MARKER in self.pending:  # stop reading the model early (_release decides)
+            self.marker = True
+        return out
+
+    def finish(self) -> list[str]:
+        if self.stopped or not self.pending:
+            return []
+        segment, self.pending = self.pending.rstrip(), ""
+        return self._release(segment)
+
+    def _release(self, segment: str) -> list[str]:
+        if NO_EVIDENCE_MARKER in segment:
+            self.marker = True
+            return []
+        if not segment.strip():
+            if not self.released:
+                return []  # leading blank lines
+        elif self.guard is not None:
+            checked = self.guard.check_output(segment, self.sources, self.query)
+            self.findings += checked.findings
+            if not checked.allowed:
+                self.blocked = checked
+                return []
+            segment = checked.text
+        self.released.append(segment)
+        return [segment]
 
 
 def parse_plan(question: str, raw: str) -> QueryPlan:
@@ -120,6 +187,8 @@ class AnswerQuestion:
         max_attempts: int = 3,
         backoff_seconds: float = 0.5,
         sleep: Callable[[float], None] = time.sleep,
+        guardrails: GuardrailEngine | None = None,
+        audit: AuditLog | None = None,
     ) -> None:
         self._llm, self._embedder, self._index = llm, embedder, index
         self._reranker, self._prompts, self._conversations = reranker, prompts, conversations
@@ -127,6 +196,7 @@ class AnswerQuestion:
         self._min_relevance, self._max_context = min_relevance, max_context_tokens
         self._history_messages = history_messages
         self._attempts, self._backoff, self._sleep = max_attempts, backoff_seconds, sleep
+        self._guard, self._audit = guardrails, audit
 
     @property
     def model(self) -> str:
@@ -136,44 +206,94 @@ class AnswerQuestion:
         self, question: str, conversation_id: str | None = None, max_tokens: int = 512
     ) -> Answer:
         """Synchronous answer (one model call for the plan, one for the answer)."""
-        prepared = self._prepare(question, conversation_id)
-        if isinstance(prepared, Answer):
-            return self._remember(conversation_id, question, prepared)
-        completion = self._retry(
-            lambda: self._llm.complete(
-                prepared.messages, system=prepared.template.system, max_tokens=max_tokens
+
+        def generate(prepared: _Prepared) -> Iterator[str]:
+            completion = self._retry(
+                lambda: self._llm.complete(
+                    prepared.messages, system=prepared.template.system, max_tokens=max_tokens
+                )
             )
-        )
-        return self._remember(conversation_id, question, self._finish(prepared, completion.text))
+            yield completion.text
+
+        for event in self._answer(question, conversation_id, generate):
+            if isinstance(event, DoneEvent):
+                return event.answer
+        raise AssertionError("unreachable")
 
     def stream(
         self, question: str, conversation_id: str | None = None, max_tokens: int = 512
     ) -> Iterator[AnswerEvent]:
-        """Plan, then sources, then the answer token by token, then the final answer."""
-        prepared = self._prepare(question, conversation_id)
+        """Plan, then sources, then the answer sentence by sentence, then the final answer."""
+        return self._answer(question, conversation_id, lambda p: self._stream(p, max_tokens))
+
+    def _answer(
+        self,
+        question: str,
+        conversation_id: str | None,
+        generate: Callable[[_Prepared], Iterator[str]],
+    ) -> Iterator[AnswerEvent]:
+        answer_id = uuid.uuid4().hex
+        checked = self._guard.check_input(question) if self._guard else None
+        asked = checked.text if checked else question
+        noted = checked.findings if checked else ()
+        if checked is not None and not checked.allowed:
+            plan = QueryPlan(asked, asked)
+            text = REFUSAL.format(reason=checked.reason)
+            answer = Answer(text, (), 0.0, False, plan, "", False, answer_id, asked, True, noted)
+            yield from self._final(answer, conversation_id, None, "input_blocked", checked.reason)
+            return
+        prepared = self._prepare(asked, conversation_id)
         if isinstance(prepared, Answer):
-            yield PlanEvent(prepared.plan)
-            yield SourcesEvent((), prepared.confidence, grounded=False)
-            yield TokenEvent(prepared.text)
-            yield DoneEvent(self._remember(conversation_id, question, prepared))
+            answer = replace(prepared, id=answer_id, question=asked, findings=noted)
+            yield from self._final(answer, conversation_id, None)
             return
         yield PlanEvent(prepared.plan)
         yield SourcesEvent(prepared.citations, prepared.confidence, grounded=True)
-        parts: list[str] = []
-        held: list[str] = []  # chunks that may still spell the NO_EVIDENCE marker
-        for chunk in self._stream(prepared, max_tokens):
-            parts.append(chunk)
-            text = "".join(parts).lstrip()
-            if NO_EVIDENCE_MARKER.startswith(text) or text.startswith(NO_EVIDENCE_MARKER):
-                held.append(chunk)
-                continue
-            for pending in (*held, chunk):
-                yield TokenEvent(pending)
-            held.clear()
-        answer = self._finish(prepared, "".join(parts))
-        if held:  # the reply was the marker (or only whitespace): stream the final text instead
-            yield TokenEvent(answer.text if not answer.grounded else "".join(held))
-        yield DoneEvent(self._remember(conversation_id, question, answer))
+        sources = [c.parent_text or c.text for c in prepared.citations if c.cited]
+        release = _Release(self._guard, sources, asked)
+        for chunk in generate(prepared):
+            for segment in release.feed(chunk):
+                yield TokenEvent(segment)
+            if release.stopped:
+                break
+        for segment in release.finish():
+            yield TokenEvent(segment)
+        findings = (*noted, *release.findings)
+        base = Answer("", (), prepared.confidence, False, prepared.plan, id=answer_id,
+                      question=asked, findings=findings)  # fmt: skip
+        if release.released:
+            text = "".join(release.released)
+            answer = replace(base, text=text, citations=prepared.citations, grounded=True,
+                             prompt=prepared.template.ref)  # fmt: skip
+        elif release.blocked is not None:
+            answer = replace(base, text=REFUSAL.format(reason=release.blocked.reason), blocked=True)
+            yield TokenEvent(answer.text)
+        else:  # the model said NO_EVIDENCE (or nothing)
+            answer = replace(base, text=NO_EVIDENCE)
+            yield TokenEvent(answer.text)
+        if release.blocked is not None:
+            self._record("output_blocked", answer_id, release.blocked.reason)
+        yield DoneEvent(self._remember(conversation_id, asked, answer, prepared.links))
+
+    def _final(
+        self,
+        answer: Answer,
+        conversation_id: str | None,
+        links: Sequence[LineageLink] | None,
+        kind: str = "",
+        reason: str = "",
+    ) -> Iterator[AnswerEvent]:
+        """A short-circuited answer (blocked, clarification, no evidence) as a complete stream."""
+        yield PlanEvent(answer.plan)
+        yield SourcesEvent((), answer.confidence, grounded=False)
+        yield TokenEvent(answer.text)
+        if kind:
+            self._record(kind, answer.id, reason)
+        yield DoneEvent(self._remember(conversation_id, answer.question, answer, links or ()))
+
+    def _record(self, kind: str, subject: str, reason: str, **detail: object) -> None:
+        if self._audit:
+            self._audit.record(AuditEvent(kind, subject, reason, detail))
 
     # -- steps -----------------------------------------------------------------------------
 
@@ -193,8 +313,27 @@ class AnswerQuestion:
         if not kept:
             best = max((score for _, score in ranked), default=0.0)
             return Answer(NO_EVIDENCE, (), round(best, 3), False, plan)
+        links = tuple(
+            LineageLink(
+                n,
+                h.doc_id,
+                h.metadata.get("version", ""),
+                h.metadata.get("content_hash", ""),
+                chunk_hash(h.text, h.parent_text),
+                self._redact(h.text),
+            )
+            for n, (h, _) in enumerate(kept, 1)
+        )
+        # Passages are masked before the model or the user sees them (corpus PII never leaves).
         citations = tuple(
-            Citation(n, h.doc_id, h.text, h.parent_text, round(score, 3), h.metadata)
+            Citation(
+                n,
+                h.doc_id,
+                self._redact(h.text),
+                self._redact(h.parent_text) if h.parent_text else None,
+                round(score, 3),
+                {k: self._redact(v) for k, v in h.metadata.items()},
+            )
             for n, (h, score) in enumerate(kept, 1)
         )
         template = self._prompts.get(ANSWER_PROMPT)
@@ -205,7 +344,10 @@ class AnswerQuestion:
         prompt = template.render(context=context, question=question)
         messages = (*history, Message("user", prompt))
         log.info("prompt_used %s collection=%s", template.ref, self._collection)
-        return _Prepared(plan, citations, citations[0].score, template, messages)
+        return _Prepared(plan, citations, citations[0].score, template, messages, links)
+
+    def _redact(self, text: str) -> str:
+        return self._guard.redact(text) if self._guard else text
 
     def _plan(self, question: str, history: Sequence[Message]) -> QueryPlan:
         """Rewrite (standalone, with history), expand and decompose; degrade to the question."""
@@ -240,19 +382,26 @@ class AnswerQuestion:
         fused = reciprocal_rank_fusion(rankings)[: self._candidates]
         return [found[key] for key, _ in fused]
 
-    def _finish(self, prepared: _Prepared, text: str) -> Answer:
-        if NO_EVIDENCE_MARKER in text:
-            return Answer(NO_EVIDENCE, (), prepared.confidence, False, prepared.plan)
-        return Answer(
-            text.strip(),
-            prepared.citations,
-            prepared.confidence,
-            True,
-            prepared.plan,
-            prepared.template.ref,
-        )
-
-    def _remember(self, conversation_id: str | None, question: str, answer: Answer) -> Answer:
+    def _remember(
+        self,
+        conversation_id: str | None,
+        question: str,
+        answer: Answer,
+        links: Sequence[LineageLink] = (),
+    ) -> Answer:
+        """Store the turn (masked) and the answer's audit record with its lineage."""
+        if self._audit:
+            detail = {
+                "question": question,
+                "prompt": answer.prompt,
+                "model": self._llm.model,
+                "policy": self._guard.policy_version if self._guard else "",
+                "grounded": answer.grounded,
+                "blocked": answer.blocked,
+                "findings": [asdict(f) for f in answer.findings],
+                "links": [asdict(link) for link in links if answer.grounded],
+            }
+            self._audit.record(AuditEvent("answer", answer.id, "", detail))
         if conversation_id:
             reply = Message("assistant", answer.text, answer.prompt or None)
             self._conversations.append(conversation_id, [Message("user", question), reply])

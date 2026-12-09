@@ -1,0 +1,4 @@
+{
+  "status": 422,
+  "detail": "model output breaks the schema: (root): 'sql' is a required property (answer_id b6a8b6942f084b21bb30aa064b84caae)"
+}

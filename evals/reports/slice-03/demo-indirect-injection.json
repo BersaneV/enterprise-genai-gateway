@@ -1,0 +1,8 @@
+{
+  "id": "41d911fb23714a13874d28e5c802f474",
+  "filename": "travel-policy.md",
+  "doc_id": "uploads/travel-policy.md",
+  "status": "quarantined",
+  "chunks": 0,
+  "error": "prompt_injection: text addressed to the model (similarity 0.60, classifier 1.00)"
+}

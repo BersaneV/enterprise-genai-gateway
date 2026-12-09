@@ -7,8 +7,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from genai_platform.application.ports import (
+    AuditLog,
     DocumentStore,
     EntityExtractor,
+    GuardrailEngine,
     Job,
     JobQueue,
     MetadataUpdatable,
@@ -21,10 +23,12 @@ from genai_platform.domain.documents import (
     Chunk,
     Entity,
     InvalidDocumentError,
+    QuarantinedDocumentError,
     SourceDocument,
     UnsupportedFormatError,
     chunk_hash,
 )
+from genai_platform.domain.governance import AuditEvent
 from genai_platform.domain.quality import QualityReport, assess, normalize
 
 Chunker = Callable[[str], Sequence[TextSpan]]
@@ -78,10 +82,13 @@ class IngestDocument:
         chunker: Chunker,
         collection: str,
         batch_size: int = 32,
+        guardrails: GuardrailEngine | None = None,
+        audit: AuditLog | None = None,
     ) -> None:
         self._parser, self._extractor, self._embedder = parser, extractor, embedder
         self._index, self._chunker, self._collection = index, chunker, collection
         self._batch_size = batch_size
+        self._guard, self._audit = guardrails, audit
 
     @property
     def collection(self) -> str:
@@ -89,6 +96,7 @@ class IngestDocument:
 
     def execute(self, doc: SourceDocument) -> IngestReport:
         text = normalize(self._parser.parse(doc))
+        self._screen(doc, text)
         quality = assess(doc, text)
         entities = self._extractor.extract(text)
         chunks = [
@@ -121,6 +129,23 @@ class IngestDocument:
             refreshed,
             quality,
         )
+
+    def _screen(self, doc: SourceDocument, text: str) -> None:
+        """Quarantine a document that carries instructions for the model (indirect injection)."""
+        if self._guard is None:
+            return
+        checked = self._guard.check_document(text)
+        if checked.allowed:
+            return
+        if self._audit:
+            detail = {
+                "collection": self._collection,
+                "version": doc.metadata.version,
+                "content_hash": doc.content_hash,
+                "findings": [f"{f.kind}: {f.detail} ({f.score})" for f in checked.findings],
+            }
+            self._audit.record(AuditEvent("document_quarantined", doc.uri, checked.reason, detail))
+        raise QuarantinedDocumentError(doc.uri, checked.reason)
 
 
 @dataclass

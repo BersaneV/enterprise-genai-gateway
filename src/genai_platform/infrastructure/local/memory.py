@@ -4,11 +4,15 @@ tests, and a ConversationStore for single-process runs."""
 from __future__ import annotations
 
 import math
+import threading
 from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
+from dataclasses import replace
+from datetime import UTC, datetime
 
 from genai_platform.domain.answers import Message, content_words
 from genai_platform.domain.documents import Chunk, SearchHit
+from genai_platform.domain.governance import AuditEvent
 
 
 class InMemoryVectorIndex:
@@ -83,3 +87,25 @@ class InMemoryConversationStore:
 
     def append(self, conversation_id: str, messages: Sequence[Message]) -> None:
         self._messages[conversation_id].extend(messages)
+
+
+class InMemoryAuditLog:
+    """AuditLog for tests and single-process runs; a lock makes it safe for the API's threads."""
+
+    def __init__(self) -> None:
+        self._events: list[AuditEvent] = []
+        self._lock = threading.Lock()
+
+    def record(self, event: AuditEvent) -> None:
+        with self._lock:
+            self._events.append(replace(event, at=event.at or datetime.now(UTC)))
+
+    def find(self, subject: str) -> list[AuditEvent]:
+        with self._lock:
+            return [e for e in self._events if e.subject == subject]
+
+    def purge(self, before: datetime) -> int:
+        with self._lock:
+            kept = [e for e in self._events if e.at is None or e.at >= before]
+            purged, self._events = len(self._events) - len(kept), kept
+        return purged

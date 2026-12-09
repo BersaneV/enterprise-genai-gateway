@@ -27,7 +27,17 @@ export interface Sources {
   grounded: boolean
 }
 
+export interface Finding {
+  kind: string
+  detail: string
+  score: number
+}
+
 export interface AnswerBody {
+  answer_id: string
+  question: string
+  blocked: boolean
+  findings: Finding[]
   answer: string
   grounded: boolean
   clarification: boolean
@@ -43,7 +53,7 @@ export interface DocumentStatus {
   id: string
   filename: string
   doc_id: string
-  status: 'queued' | 'processing' | 'indexed' | 'failed'
+  status: 'queued' | 'processing' | 'indexed' | 'quarantined' | 'failed'
   chunks: number
   error: string | null
 }
@@ -131,4 +141,30 @@ export async function documentStatus(id: string): Promise<DocumentStatus> {
   const response = await fetch(`/v1/documents/${encodeURIComponent(id)}`)
   if (!response.ok) throw await failure(response)
   return (await response.json()) as DocumentStatus
+}
+
+export interface LineageLink {
+  number: number
+  doc_id: string
+  version: string
+  content_hash: string
+  chunk_hash: string
+  passage: string
+}
+
+export interface Lineage {
+  answer_id: string
+  created_at: string | null
+  question: string
+  prompt: string
+  model: string
+  policy: string
+  links: LineageLink[]
+  findings: Finding[]
+}
+
+export async function answerLineage(answerId: string): Promise<Lineage> {
+  const response = await fetch(`/v1/answers/${encodeURIComponent(answerId)}/lineage`)
+  if (!response.ok) throw await failure(response)
+  return (await response.json()) as Lineage
 }

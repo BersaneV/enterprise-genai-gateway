@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from datetime import datetime
+from typing import Any, Protocol, runtime_checkable
 
 from genai_platform.domain.answers import Message, PromptTemplate
 from genai_platform.domain.documents import Chunk, Entity, SearchHit, SourceDocument
+from genai_platform.domain.governance import AuditEvent
+from genai_platform.domain.guardrails import GuardResult, PiiSpan
 
 
 class DocumentStore(Protocol):
@@ -142,3 +145,64 @@ class ConversationStore(Protocol):
         ...
 
     def append(self, conversation_id: str, messages: Sequence[Message]) -> None: ...
+
+
+class GuardrailEngine(Protocol):
+    """Input and output guardrails of the policy, PII handling and structured-output checks."""
+
+    policy_version: str
+
+    def check_input(self, text: str) -> GuardResult:
+        """Block prompt injection, jailbreaks, forbidden topics and toxicity; mask PII."""
+        ...
+
+    def check_output(self, text: str, sources: Sequence[str], query: str = "") -> GuardResult:
+        """Block ungrounded, toxic or forbidden output; mask PII."""
+        ...
+
+    def check_document(self, text: str) -> GuardResult:
+        """Flag instructions aimed at the model inside a document (indirect prompt injection)."""
+        ...
+
+    def detect_pii(self, text: str) -> list[PiiSpan]: ...
+
+    def redact(self, text: str, mode: str = "anonymize") -> str:
+        """anonymize: <ENTITY> placeholders; mask: stars, last 4 characters kept."""
+        ...
+
+    def validate(self, payload: object, schema: Mapping[str, Any]) -> list[str]:
+        """JSON Schema errors of a structured output; empty when valid."""
+        ...
+
+
+class AuditLog(Protocol):
+    def record(self, event: AuditEvent) -> None: ...
+
+    def find(self, subject: str) -> list[AuditEvent]:
+        """Events about a subject, oldest first."""
+        ...
+
+    def purge(self, before: datetime) -> int:
+        """Delete events recorded before the instant; return how many."""
+        ...
+
+
+@runtime_checkable
+class Purgeable(Protocol):
+    """Optional store capability used by the retention job."""
+
+    def purge(self, before: datetime) -> int: ...
+
+
+class SqlPermissionError(RuntimeError):
+    """The database refused the statement (privilege or read-only transaction)."""
+
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class SqlExecutor(Protocol):
+    def query(self, sql: str, max_rows: int = 100) -> tuple[list[str], list[list[object]]]:
+        """Run one read-only statement: (columns, rows). Raise SqlPermissionError on refusal."""
+        ...

@@ -240,6 +240,8 @@ def test_api_composition_wires_bedrock_in_aws(monkeypatch: pytest.MonkeyPatch) -
         "PROMPT_ID_QUERY_PLANNER": "P2",
         "CONVERSATIONS_TABLE": "conversations",
         "BEDROCK_MODEL_ID": "amazon.nova-lite-v1:0",
+        "GUARDRAIL_ID": "gr-test",
+        "AUDIT_TABLE": "audit",
     }.items():
         monkeypatch.setenv(key, value)
     client = TestClient(composition.create())
