@@ -199,6 +199,7 @@ class StrandsAgentRuntime:
             error = f"blocked by the content policy: {screened.reason}"
             return RunOutcome(RunStatus.STOPPED, StopReason.BLOCKED, error=error)
         run = self._build(task)
+        run.executing = True  # a cancel before the first model call must not close it from under us
         with self._lock:
             self._runs[task.run_id] = run
         return self._invoke(run, str(screened.arguments["question"]))
@@ -223,6 +224,7 @@ class StrandsAgentRuntime:
                 )
             run.pending.clear()
             run.interrupt_ids.clear()
+            run.executing = True
         return self._invoke(run, responses)
 
     def cancel(self, run_id: str) -> None:
@@ -243,7 +245,7 @@ class StrandsAgentRuntime:
         if run is None:
             return
         _stop(run.clients)
-        self._gate.settle(run_id)
+        self._gate.forget(run_id)
 
     def active_runs(self) -> set[str]:
         with self._lock:

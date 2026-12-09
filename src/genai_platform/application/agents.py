@@ -474,6 +474,11 @@ class ToolGate:
                         call, status="error", output="interrupted before it finished"
                     )
 
+    def forget(self, run_id: str) -> None:
+        """A run is closed and its outcome (with the trail) was handed over: drop its records."""
+        with self._lock:
+            self._trails.pop(run_id, None)
+
     def _add(self, run_id: str, call: ToolCall) -> None:
         with self._lock:
             self._trails.setdefault(run_id, []).append(call)
