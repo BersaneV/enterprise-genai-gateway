@@ -123,10 +123,6 @@ def check_select(sql: str, allowed_tables: Collection[str]) -> str:
         raise UnsafeSqlError("only SELECT queries are allowed")
     if match := _WRITE.search(scan):
         raise UnsafeSqlError(f"keyword {match.group(1).upper()} is not allowed")
-    for call in _CALL.findall(scan):
-        name = call.lower().replace(" ", "")
-        if name not in _NOT_CALLS and name not in SAFE_FUNCTIONS:
-            raise UnsafeSqlError(f"function {name} is not allowed")
     ctes = {c.lower() for c in _CTE.findall(scan)}
     tables = {t.lower().split(".")[-1] for t in _TABLE.findall(scan)} - ctes
     outside = sorted(tables - {t.lower() for t in allowed_tables})
@@ -134,4 +130,8 @@ def check_select(sql: str, allowed_tables: Collection[str]) -> str:
         raise UnsafeSqlError(f"tables outside the allowlist: {', '.join(outside)}")
     if not tables:
         raise UnsafeSqlError("the query reads no allowed table")
+    for call in _CALL.findall(scan):
+        name = call.lower().replace(" ", "")
+        if name not in _NOT_CALLS and name not in SAFE_FUNCTIONS:
+            raise UnsafeSqlError(f"function {name} is not allowed")
     return statement

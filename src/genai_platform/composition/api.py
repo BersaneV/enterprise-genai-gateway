@@ -137,13 +137,23 @@ def create() -> FastAPI:
     collection = os.environ.get("ANSWER_COLLECTION", DEFAULT_COLLECTION)
     adapters = build(env, Path(os.environ.get("CORPUS_DIR", "data/corpus")))
     s = _build(env, adapters, collection)
-    reviews = review_service(
-        env, chat=s.llm, prompts=s.prompts, guardrails=s.guardrails, audit=s.audit
+    # On AWS the agents and the webhook are opt-in (their routes answer 503 until configured).
+    agents = env == "local" or bool(os.environ.get("BEDROCK_AGENT_MODEL_ID"))
+    webhooks = env == "local" or bool(os.environ.get("EVENT_BUS_NAME"))
+    reviews = (
+        review_service(env, chat=s.llm, prompts=s.prompts, guardrails=s.guardrails, audit=s.audit)
+        if agents
+        else None
     )
     return create_app(
-        answers=s.answers, ingest=s.ingest, audit=s.audit, sql=s.sql, reviews=reviews,
-        events=event_publisher(env), webhook_secret=secret("LEGACY_WEBHOOK_SECRET", env),
-    )  # fmt: skip
+        answers=s.answers,
+        ingest=s.ingest,
+        audit=s.audit,
+        sql=s.sql,
+        reviews=reviews,
+        events=event_publisher(env) if webhooks else None,
+        webhook_secret=secret("LEGACY_WEBHOOK_SECRET", env) if webhooks else None,
+    )
 
 
 if __name__ == "__main__":
