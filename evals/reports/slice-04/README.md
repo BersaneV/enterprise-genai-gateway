@@ -35,10 +35,16 @@ Earlier attempts of the same session, kept for honesty:
 
 ## What was not verified
 
-* No call to AWS: the Bedrock adapter ran against ConverseStream frames faked on the wire, the S3 sessions and the
-  EventBridge publisher were not exercised beyond their constructors and a botocore Stubber.
-* Reviews and paused runs live in the API process memory; a restart loses them (audit events survive).
+* No call to AWS. The Bedrock adapter ran against ConverseStream frames faked on the wire. The S3 session memory is
+  covered with moto (`tests/test_s3_sessions.py`: the objects are written and the next run of the same session sees
+  the conversation, another session does not); the EventBridge publisher is covered by a botocore Stubber.
+* Reviews and paused runs live in the API process memory, without bounds; a restart loses them (audit events survive).
 * The approver is a name typed on the screen and recorded as given: production authentication is out of scope.
-* Graph and Swarm modes enforce nodes, handoffs and time; the turn and token limits are enforced in supervisor mode only
-  (the SDK shares them through the request context, which a Graph or Swarm does not receive).
-* Webhook signatures cover the body only (no timestamp), so a captured valid event can be replayed.
+* Limits per mode: the supervisor enforces turns, total tokens and time; a Graph enforces nodes and time, and the time
+  is checked **between nodes** (a single slow node is not interrupted); a Swarm enforces nodes, handoffs and time
+  (between nodes, and each node is bounded by the same time). The API refuses (422) a limit the chosen mode does not
+  enforce instead of ignoring it.
+* Accepted as pending, not fixed in this slice:
+  * `query_compliance_db` has no per-role access control (slice 5);
+  * the approval token has no expiry, and after the approved call is resumed it is visible in the model's context;
+  * the webhook signature covers the body only (no timestamp), so a captured valid event can be replayed.
