@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-09",
+  "model": "qwen3.5:4b",
+  "attempts": 1,
+  "summary": {
+    "approve": "0/1",
+    "deny": "1/1"
+  },
+  "results": [
+    {
+      "path": "approve",
+      "ok": false,
+      "reason": "never asked for approval (status completed: The password standard is compliant with NIST control AC-7. The document correctly delegates the definition of consecutiv)",
+      "seconds": 75.0,
+      "status": "completed",
+      "tools": [
+        "supervisor:research",
+        "researcher:search_documents",
+        "supervisor:analyze",
+        "analyst:classify_compliance"
+      ],
+      "tickets_before": 0,
+      "tickets_after": 0
+    },
+    {
+      "path": "deny",
+      "ok": true,
+      "reason": "ok",
+      "seconds": 87.3,
+      "status": "denied",
+      "tools": [
+        "supervisor:research",
+        "researcher:search_documents",
+        "supervisor:analyze",
+        "analyst:classify_compliance",
+        "supervisor:write_report",
+        "writer:draft_finding",
+        "supervisor:create_ticket"
+      ],
+      "tickets_before": 0,
+      "tickets_after": 0
+    }
+  ]
+}

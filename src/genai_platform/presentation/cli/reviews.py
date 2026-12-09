@@ -109,7 +109,10 @@ def demo(stack: Stack, attempts: int, reports: Path = REPORTS, today: date | Non
                 attempt, review = _one(service, tickets, path)
                 results.append(attempt)
                 verdict = "PASS" if attempt.ok else "FAIL"
-                print(f"attempt {n} {path}: {verdict} {attempt.reason} ({attempt.seconds}s)")
+                print(
+                    f"attempt {n} {path}: {verdict} {attempt.reason} ({attempt.seconds}s)",
+                    flush=True,
+                )
                 if attempt.ok and path not in transcripts:
                     transcripts[path] = _transcript(review, path, tickets())
     summary = {
