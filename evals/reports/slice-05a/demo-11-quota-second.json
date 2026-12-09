@@ -7,8 +7,8 @@
   },
   "status": 429,
   "ok": true,
-  "retry_after": "1400",
+  "retry_after": "827",
   "response": {
-    "detail": "token quota exhausted: 259 of 100 tokens used in this 3600 s window; retry in 1400 s"
+    "detail": "token quota exhausted: 259 of 100 tokens used in this 3600 s window; retry in 827 s"
   }
 }

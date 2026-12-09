@@ -13,6 +13,6 @@ development user.
 | 06-catalog-edited | the catalog file was edited: the next request uses it, no restart | caio | 200 | granite4:3b | static routing: the catalog default | yes |
 | 07-fallback | the selected model is not there: the gateway falls back and says so | caio | 200 | qwen3.5:4b | static routing: the catalog default (fell back from ghost:1b, tried qwen3.5:4b) | yes |
 | 08-rate-limit-first | the first request of the window passes | caio | 200 | qwen3.5:4b | simple request (complexity 0.07 < 0.50) | yes |
-| 09-rate-limit-second | the second one is a 429 with Retry-After | caio | 429 |  | rate limit exceeded: 1 requests per 3600 s; retry in 1401 s | yes |
+| 09-rate-limit-second | the second one is a 429 with Retry-After | caio | 429 |  | rate limit exceeded: 1 requests per 3600 s; retry in 829 s | yes |
 | 10-quota-first | the token quota is checked before a call and billed after it | visitor | 200 | qwen3.5:4b | simple request (complexity 0.07 < 0.50) | yes |
-| 11-quota-second | a spent token quota is a 429 | visitor | 429 |  | token quota exhausted: 259 of 100 tokens used in this 3600 s window; retry in 1400 s | yes |
+| 11-quota-second | a spent token quota is a 429 | visitor | 429 |  | token quota exhausted: 259 of 100 tokens used in this 3600 s window; retry in 827 s | yes |
