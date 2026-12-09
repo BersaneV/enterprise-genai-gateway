@@ -24,7 +24,7 @@ Local models (needs [Ollama](https://ollama.com) and about 22 GB of disk):
 
 ```bash
 make doctor         # compose, Colima disk, Ollama and the pinned model digests (tools/ollama-models.lock)
-make models         # pull qwen3.5:4b, gpt-oss:20b, qwen3-embedding:0.6b, qwen3-vl:4b, mxbai-embed-large
+make models         # pull qwen3.5:4b, gpt-oss:20b, qwen3-embedding:0.6b, qwen3-vl:4b, mxbai-embed-large, granite4:3b
 make install-local  # adds Docling (PDF tables, DOCX, audio ASR; pulls torch)
 make demo-ingest    # ingest data/corpus (MD, HTML, CSV, PDF, PNG, MP3) into three indexes, print quality metrics
 make eval-local     # 15 golden queries per index + embedder comparison -> evals/reports/

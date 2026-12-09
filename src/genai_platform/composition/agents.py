@@ -50,7 +50,8 @@ from genai_platform.infrastructure.strands_runtime import StrandsAgentRuntime
 
 ROOT = Path(__file__).resolve().parents[3]
 ACCESS = Path(os.environ.get("ACCESS_FILE", ROOT / "policies" / "access.yaml"))
-DEFAULT_ENSEMBLE = "qwen3.5:4b,gpt-oss:20b,qwen3-vl:4b"
+# Three different families vote. qwen3-vl:4b was tried and dropped: it reasons past any token cap.
+DEFAULT_ENSEMBLE = "qwen3.5:4b,gpt-oss:20b,granite4:3b"  # Apache-2.0 models
 DOCS_PORT, TOOLS_PORT, LEGACY_PORT = 8101, 8102, 8200
 
 
