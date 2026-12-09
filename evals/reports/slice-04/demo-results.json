@@ -11,7 +11,7 @@
       "path": "approve",
       "ok": true,
       "reason": "ok",
-      "seconds": 108.8,
+      "seconds": 101.1,
       "status": "completed",
       "tools": [
         "supervisor:research",
@@ -31,7 +31,7 @@
       "path": "deny",
       "ok": true,
       "reason": "ok",
-      "seconds": 102.8,
+      "seconds": 101.4,
       "status": "denied",
       "tools": [
         "supervisor:research",
@@ -51,7 +51,7 @@
       "path": "approve",
       "ok": true,
       "reason": "ok",
-      "seconds": 103.8,
+      "seconds": 103.3,
       "status": "completed",
       "tools": [
         "supervisor:research",
@@ -71,7 +71,7 @@
       "path": "deny",
       "ok": true,
       "reason": "ok",
-      "seconds": 103.3,
+      "seconds": 97.4,
       "status": "denied",
       "tools": [
         "supervisor:research",
@@ -91,7 +91,7 @@
       "path": "approve",
       "ok": true,
       "reason": "ok",
-      "seconds": 104.1,
+      "seconds": 102.8,
       "status": "completed",
       "tools": [
         "supervisor:research",
@@ -111,7 +111,7 @@
       "path": "deny",
       "ok": true,
       "reason": "ok",
-      "seconds": 103.8,
+      "seconds": 97.4,
       "status": "denied",
       "tools": [
         "supervisor:research",

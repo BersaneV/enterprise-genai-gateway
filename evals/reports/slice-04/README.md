@@ -6,7 +6,7 @@ Every file here is produced by committed code; the commands reproduce them.
 |---|---|---|
 | `demo-transcript.md`, `demo-results.json` | The compliance review with the **real models** (Ollama): research through the MCP servers, a SQL query, a proposed ticket, the pause, the human yes (ticket created in the legacy system) and the human no (nothing created), 3 attempts per path | `make demo-agents ATTEMPTS=3` |
 | `oracle-red.txt` | The oracle committed first (`4a09daf`) fails before the implementation exists: 5 test modules cannot import, and 19 of the 26 text-to-SQL session tests fail | the command in the file header |
-| `oracle-mutations.md`, `oracle-mutations.json` | 28 rules switched off one by one; the tests that guard each must go red (all 28 did) | `uv run python tools/mutation_proof.py` |
+| `oracle-mutations.md`, `oracle-mutations.json` | 38 rules switched off one by one; the tests that guard each must go red (all 38 did) | `uv run python tools/mutation_proof.py` |
 | `e2e-1-approval-pending.png`, `e2e-2-approved.png`, `e2e-3-denied.png` | The approval screen in its states; axe WCAG 2.1 AA reports no violation in any of them (empty form, pending approval, validation message, approved, denied) | `make e2e` (spec `apps/web/e2e/slice-04.spec.ts`, API simulated at the network edge) |
 
 ## Real-model result
