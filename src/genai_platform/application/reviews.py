@@ -14,6 +14,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from typing import Any
 
 from genai_platform.application.ports import AgentRuntime, AuditLog
 from genai_platform.domain.agents import (
@@ -243,7 +244,7 @@ class ReviewService:
             request.reason, self._clock(),
         )  # fmt: skip
 
-    def _update_approval(self, review_id: str, approval_id: str, **changes: str) -> None:
+    def _update_approval(self, review_id: str, approval_id: str, **changes: Any) -> None:
         review = self._reviews[review_id]
         self._reviews[review_id] = replace(
             review,

@@ -204,7 +204,8 @@ class PromptChain:
         self._steps, self._max = {s.name: s for s in steps}, max_steps
 
     def run(self, start: str, variables: Mapping[str, str]) -> ChainResult:
-        values, trail, outputs = dict(variables), [], {}
+        values, trail = dict(variables), []
+        outputs: dict[str, Mapping[str, Any]] = {}
         current: str | None = start
         while current is not None:
             if len(trail) >= self._max:
