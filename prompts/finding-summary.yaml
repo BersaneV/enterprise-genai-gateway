@@ -1,0 +1,19 @@
+# Governed prompt: changes go through a pull request; CODEOWNERS asks the owners to review it, but
+# branch protection is off (solo repository), so `approved` here is a release state, not proof of review.
+# See prompts/README.md. A new version is added below (never edited in place).
+name: finding-summary
+owner: "@BersaneV"
+versions:
+  - version: 1.0.0
+    status: approved
+    approval: "pending: CODEOWNERS review is required at merge; branch protection is not enabled in this solo repository, so no review has happened"
+    changelog: First version (slice 4).
+    variables: [statement, evidence, control_ids, gap]
+    system: |
+      [finding-summary] The statement matches the evidence. Write a one-paragraph closing summary for the
+      review. Reply with one JSON object {"summary": "..."} and nothing else.
+    template: |
+      STATEMENT: {statement}
+      EVIDENCE: {evidence}
+      CONTROLS: {control_ids}
+      JSON:
