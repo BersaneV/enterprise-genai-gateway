@@ -11,7 +11,9 @@ Exit code 1 if any mutation survives (its tests stay green).
 from __future__ import annotations
 
 import json
+import os
 import shlex
+import signal
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
@@ -19,6 +21,12 @@ from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# The same defaults as the Makefile: the Postgres tests must run, not skip.
+ENVIRONMENT = {
+    "DATABASE_URL": "postgresql://genai:local-dev-only@127.0.0.1:5432/genai",
+    "ENV": "local",
+    **os.environ,
+}
 REPORT = ROOT / "evals" / "reports" / "slice-04"
 SRC = "src/genai_platform"
 ORACLE = "tests/oracle"
@@ -81,7 +89,7 @@ MUTATIONS = [
         f"{SRC}/presentation/mcp/__init__.py",
         "stateless_http=True",
         "stateless_http=False",
-        f"{MCP} -k stateless",
+        "tests/test_mcp_stateless.py",
     ),
     Mutation(
         "gate: input guardrail off",
@@ -267,7 +275,7 @@ def run(mutation: Mutation) -> dict[str, object]:
             ]
             cwd = ROOT
         done = subprocess.run(  # noqa: S603 - fixed argument lists built above
-            cmd, cwd=cwd, capture_output=True, text=True, timeout=600, check=False
+            cmd, cwd=cwd, capture_output=True, text=True, timeout=600, check=False, env=ENVIRONMENT
         )
     finally:
         path.write_text(original, encoding="utf-8")
@@ -284,6 +292,7 @@ def run(mutation: Mutation) -> dict[str, object]:
 
 
 def main(argv: list[str]) -> int:
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # `finally` must restore the source
     chosen = [m for m in MUTATIONS if not argv or any(a in m.name for a in argv)]
     results = []
     for m in chosen:
