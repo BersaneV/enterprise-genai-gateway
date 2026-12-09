@@ -194,7 +194,7 @@ MUTATIONS = [
         f"{SRC}/infrastructure/strands_runtime.py",
         "        run.signal.set()\n        for agent in list(run.agents.values()):\n            agent.cancel()\n        if not run.executing",
         "        if not run.executing",
-        f"{RUNTIME} -k cancelled_from_another_thread",
+        "tests/test_agent_cancel.py",
     ),
     Mutation(
         "graph: the writer always runs",

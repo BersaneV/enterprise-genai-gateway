@@ -474,9 +474,10 @@ class StrandsAgentRuntime:
         """Why a supervisor run ended; our own causes (denial, cancel, timer) win over the SDK's."""
         if run.denied:
             return RunStatus.DENIED, StopReason.DENIED, {}
-        if run.cancelled or (stop == "cancelled" and not run.timed_out):
+        finished = stop == "end_turn"  # a cancel or the timer that came too late changes nothing
+        if (run.cancelled and not finished) or (stop == "cancelled" and not run.timed_out):
             return RunStatus.CANCELLED, StopReason.CANCELLED, {}
-        if run.timed_out:
+        if run.timed_out and not finished:
             return RunStatus.STOPPED, StopReason.LIMIT_TIME, {}
         if stop in _SDK_STOP:
             return RunStatus.STOPPED, _SDK_STOP[stop], {}
@@ -523,7 +524,7 @@ class StrandsAgentRuntime:
         state = run.top.state
         if run.task.mode == "swarm":
             executed = len(state.node_history)
-            if executed >= limits.handoffs:
+            if executed == limits.handoffs:  # the SDK stops exactly at its limit
                 return StopReason.LIMIT_HANDOFFS
         else:
             executed = len(state.execution_order)
