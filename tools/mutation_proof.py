@@ -92,13 +92,6 @@ MUTATIONS = [
         "tests/test_gateway_round4.py -k tags",
     ),
     Mutation(
-        "r4: remote tags",
-        f"{SRC}/infrastructure/aws/appconfig.py",
-        "except Exception as error:",
-        "except yaml.YAMLError as error:",
-        "tests/test_gateway_round4.py -k tags",
-    ),
-    Mutation(
         "r4: window bound",
         f"{SRC}/domain/models.py",
         "window > MAX_WINDOW_SECONDS",
@@ -414,6 +407,13 @@ MUTATIONS = [
         "tests/test_sql_allowlist_holes.py",
     ),
     Mutation(
+        "sql: a table of another schema is read as the allowed one",
+        f"{SRC}/domain/sql.py",
+        'found.add(name.removeprefix("public."))',
+        'found.add(name.split(".")[-1])',
+        "tests/test_gateway_round5.py",
+    ),
+    Mutation(
         "sql: non-ascii accepted outside literals",
         f"{SRC}/domain/sql.py",
         "not scan.isascii() or ",
@@ -628,8 +628,8 @@ MUTATIONS = [
     Mutation(
         "catalog: AppConfig failures drop the last good catalog",
         f"{SRC}/infrastructure/aws/appconfig.py",
-        "                except (ClientError, BotoCoreError, CatalogError) as error:",
-        "                except ClientError as error:",
+        "                except Exception as error:  # any failure keeps the last valid catalog",
+        "                except CatalogError as error:",
         f"{GW}aws_adapters.py -k 'appconfig or invalid_version'",
     ),
     Mutation(

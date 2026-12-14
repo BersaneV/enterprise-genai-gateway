@@ -165,7 +165,8 @@ def _tables_read(scan: str) -> set[str]:
             if pattern is _TABLE and ref[1] and name in _SUBQUERY_START:
                 continue
             if ref.start() < visible.get(name, len(scan)):
-                found.add(name.split(".")[-1])
+                # Only `public` is the bare name: `other.t` is another relation than `t`.
+                found.add(name.removeprefix("public."))
     return found
 
 

@@ -82,3 +82,9 @@ def test_a_body_that_cannot_be_read_is_asked_again_from_a_new_session() -> None:
     now[0] = 31.0
     assert catalog.current().version == "1"
     assert client.sessions == 2
+
+
+def test_a_table_of_another_schema_is_not_the_allowed_table() -> None:
+    with pytest.raises(UnsafeSqlError):
+        check_select("SELECT * FROM other.retention_schedule", ALLOWED)
+    check_select("SELECT * FROM public.retention_schedule", ALLOWED)

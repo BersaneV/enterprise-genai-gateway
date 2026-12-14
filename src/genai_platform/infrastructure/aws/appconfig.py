@@ -57,14 +57,7 @@ class AppConfigCatalog:
         self._token = out["NextPollConfigurationToken"]
         self._next_poll = self._clock() + int(out.get("NextPollIntervalInSeconds", self._poll))
         if body:  # empty: no new version since the last poll
-            try:
-                self._catalog = parse_catalog(yaml.safe_load(body))
-            except CatalogError:
-                raise
-            except Exception as error:  # PyYAML and str(huge int) raise arbitrary errors
-                raise CatalogError(
-                    f"AppConfig profile is not valid YAML or JSON: {error}"
-                ) from error
+            self._catalog = parse_catalog(yaml.safe_load(body))  # `current` handles any failure
             log.info("model catalog from AppConfig: version %s", self._catalog.version)
         elif self._catalog is None:
             raise CatalogError("AppConfig returned no configuration for the first poll")

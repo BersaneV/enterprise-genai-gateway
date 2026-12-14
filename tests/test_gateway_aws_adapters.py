@@ -297,8 +297,9 @@ def test_an_invalid_version_or_a_failed_poll_keeps_the_last_valid_catalog(invali
         assert catalog.current().routing.default == "small", (
             "a version that does not validate is ignored"
         )
-        now[0] = 30
+        now[0] = 60  # past the back-off that follows the rejected version
         assert catalog.current().routing.default == "small", "a failed poll keeps the catalog"
+        stub.assert_no_pending_responses()
 
 
 def test_the_first_catalog_must_load() -> None:
