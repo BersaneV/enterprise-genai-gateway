@@ -1,0 +1,46 @@
+# The model catalog of the gateway: who may use which model, how a request is routed, how the gateway
+# protects itself and how much one user may spend. The API re-reads this file when it changes (the next
+# request uses the new content, no restart); a file that does not validate is ignored and the last valid
+# catalog stays in force. On AWS the same document is an AppConfig profile.
+version: 1.0.0
+
+models:
+  # Keys are the model ids the provider knows (Ollama tags here, Bedrock model ids on AWS).
+  # `cost` are ILLUSTRATIVE reference prices in USD per 1,000 tokens, used to compare models in `make bench`
+  # and by cost routing; local models are not billed.
+  granite4:3b:
+    tier: small
+    cost: {input_per_1k: 0.00005, output_per_1k: 0.0002}
+    roles: ["*"]
+  qwen3.5:4b:
+    tier: small
+    cost: {input_per_1k: 0.0001, output_per_1k: 0.0004}
+    roles: ["*"]
+  gpt-oss:20b:
+    tier: large
+    cost: {input_per_1k: 0.0007, output_per_1k: 0.003}
+    roles: [compliance-analyst]  # the expensive model is for analysts; everyone else is served by the small ones
+
+routing:
+  strategy: content            # static | content | metric
+  default: qwen3.5:4b          # static choice, and what metric routing uses until it has measurements
+  small: qwen3.5:4b            # content routing: below the threshold
+  large: gpt-oss:20b           # content routing: at or above it (if the caller's roles allow it)
+  complexity_threshold: 0.5
+  metric: latency              # latency | error_rate | cost (metric routing)
+  max_error_rate: 0.5          # a model above it is not eligible for metric routing
+  min_samples: 3               # calls needed before a model's measurements count
+  cascade: [qwen3.5:4b, granite4:3b, gpt-oss:20b]   # fallback order after the selected model
+
+resilience:
+  call_timeout_ms: 120000      # a model that does not answer in this time is abandoned for the next one
+  attempts_per_model: 2        # tries on one model before moving on (exponential backoff between them)
+  backoff_base_ms: 500
+  backoff_cap_ms: 5000
+  backoff_jitter: 0.5
+  breaker_failures: 3          # consecutive failures that open a model's circuit breaker
+  breaker_reset_seconds: 30    # how long it stays open before one probe call
+
+limits:                        # per user, fixed windows
+  tokens: {amount: 200000, window_seconds: 3600}
+  requests: {amount: 60, window_seconds: 60}

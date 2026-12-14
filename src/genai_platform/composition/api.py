@@ -25,7 +25,12 @@ from genai_platform.application.ports import (
 )
 from genai_platform.application.rag import AnswerQuestion
 from genai_platform.composition.agents import event_publisher, review_service, secret
-from genai_platform.composition.governance import guardrails_and_audit, text_to_sql
+from genai_platform.composition.gateway import GatewayStack, gateway_stack
+from genai_platform.composition.governance import (
+    access_policy,
+    guardrails_and_audit,
+    text_to_sql,
+)
 from genai_platform.composition.ingestion import STRATEGIES, Adapters, build
 from genai_platform.infrastructure.aws.bedrock import (
     BedrockConverse,
@@ -116,6 +121,7 @@ def _build(env: str, adapters: Adapters, collection: str) -> Services:
         collection=collection,
         guardrails=guardrails,
         audit=audit,
+        access=access_policy(),
     )
     ingest = IngestDocument(
         parser=adapters.parser,
@@ -137,6 +143,7 @@ def create() -> FastAPI:
     collection = os.environ.get("ANSWER_COLLECTION", DEFAULT_COLLECTION)
     adapters = build(env, Path(os.environ.get("CORPUS_DIR", "data/corpus")))
     s = _build(env, adapters, collection)
+    stack: GatewayStack = gateway_stack(env, s.audit)
     # On AWS the agents and the webhook are opt-in (their routes answer 503 until configured).
     agents = env == "local" or bool(os.environ.get("BEDROCK_AGENT_MODEL_ID"))
     webhooks = env == "local" or bool(os.environ.get("EVENT_BUS_NAME"))
@@ -153,6 +160,10 @@ def create() -> FastAPI:
         reviews=reviews,
         events=event_publisher(env) if webhooks else None,
         webhook_secret=secret("LEGACY_WEBHOOK_SECRET", env) if webhooks else None,
+        gateway=stack.gateway,
+        identity=stack.identity,
+        issuer=stack.issuer,
+        dev_users=stack.dev_users,
     )
 
 

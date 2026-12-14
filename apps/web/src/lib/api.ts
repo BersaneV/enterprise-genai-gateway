@@ -1,5 +1,6 @@
 // Client of the gateway HTTP API (see docs/openapi.json). Streaming uses fetch + SSE parsing
 // because EventSource cannot POST a JSON body.
+import { authedFetch } from '@/lib/auth'
 
 export interface Citation {
   number: number
@@ -33,6 +34,15 @@ export interface Finding {
   score: number
 }
 
+export interface RouteInfo {
+  selected: string
+  strategy: 'static' | 'content' | 'metric' | 'explicit'
+  reason: string
+  complexity: number | null
+  cascade: string[]
+  fallbacks: string[]
+}
+
 export interface AnswerBody {
   answer_id: string
   question: string
@@ -47,6 +57,8 @@ export interface AnswerBody {
   plan: Plan
   prompt: string
   conversation_id: string
+  model: string
+  route: RouteInfo | null
 }
 
 export interface DocumentStatus {
@@ -65,7 +77,16 @@ export interface StreamHandlers {
   done(answer: AnswerBody): void
 }
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  status: number
+  retryAfter: number | null
+
+  constructor(message: string, status = 0, retryAfter: number | null = null) {
+    super(message)
+    this.status = status
+    this.retryAfter = retryAfter
+  }
+}
 
 async function failure(response: Response): Promise<ApiError> {
   let detail = `HTTP ${response.status}`
@@ -75,7 +96,8 @@ async function failure(response: Response): Promise<ApiError> {
   } catch {
     // not JSON: keep the status line
   }
-  return new ApiError(detail)
+  const wait = Number(response.headers.get('Retry-After'))
+  return new ApiError(detail, response.status, wait > 0 ? wait : null)
 }
 
 /** Parse `event:` / `data:` blocks; returns the unparsed tail to prepend to the next chunk. */
@@ -100,7 +122,7 @@ export async function streamAnswer(
   handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch('/v1/answers/stream', {
+  const response = await authedFetch('/v1/answers/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify(conversationId ? { question, conversation_id: conversationId } : { question }),
@@ -132,13 +154,13 @@ export async function streamAnswer(
 export async function uploadDocument(file: File): Promise<DocumentStatus> {
   const form = new FormData()
   form.append('file', file)
-  const response = await fetch('/v1/documents', { method: 'POST', body: form })
+  const response = await authedFetch('/v1/documents', { method: 'POST', body: form })
   if (!response.ok) throw await failure(response)
   return (await response.json()) as DocumentStatus
 }
 
 export async function documentStatus(id: string): Promise<DocumentStatus> {
-  const response = await fetch(`/v1/documents/${encodeURIComponent(id)}`)
+  const response = await authedFetch(`/v1/documents/${encodeURIComponent(id)}`)
   if (!response.ok) throw await failure(response)
   return (await response.json()) as DocumentStatus
 }
@@ -164,7 +186,7 @@ export interface Lineage {
 }
 
 export async function answerLineage(answerId: string): Promise<Lineage> {
-  const response = await fetch(`/v1/answers/${encodeURIComponent(answerId)}/lineage`)
+  const response = await authedFetch(`/v1/answers/${encodeURIComponent(answerId)}/lineage`)
   if (!response.ok) throw await failure(response)
   return (await response.json()) as Lineage
 }
@@ -212,7 +234,7 @@ export interface Review {
 }
 
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init)
+  const response = await authedFetch(url, init)
   if (!response.ok) throw await failure(response)
   return (await response.json()) as T
 }

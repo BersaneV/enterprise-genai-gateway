@@ -1,0 +1,6 @@
+# Development users of ENV=local. `POST /v1/auth/dev-token` issues a token for one of them; the route
+# exists only when ENV is exactly `local`. Real users come from Cognito groups (the group is the role).
+users:
+  ana: [employee]
+  caio: [compliance-analyst]
+  visitor: []   # authenticated, no role: reads nothing and may use only models open to everyone

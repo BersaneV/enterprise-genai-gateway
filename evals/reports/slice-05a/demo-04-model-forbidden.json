@@ -1,0 +1,14 @@
+{
+  "scenario": "04-model-forbidden",
+  "claim": "naming a model the role may not use is a 403",
+  "user": "ana",
+  "request": {
+    "question": "How long are security audit logs retained?",
+    "model": "gpt-oss:20b"
+  },
+  "status": 403,
+  "ok": true,
+  "response": {
+    "detail": "model 'gpt-oss:20b' is not available to role(s) employee"
+  }
+}

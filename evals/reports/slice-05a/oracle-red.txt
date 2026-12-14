@@ -1,0 +1,27 @@
+# The slice 5a oracle before any implementation exists (collection errors: the modules it exercises are not there yet)
+# command: uv run pytest tests/oracle/test_gateway_resilience.py tests/oracle/test_gateway_api.py --no-cov -q
+../../.local/share/uv/python/cpython-3.12.16-macos-aarch64-none/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/oracle/test_gateway_resilience.py:12: in <module>
+    from doubles_gateway import FakeClock, FakeProvider, make_gateway
+tests/doubles_gateway.py:21: in <module>
+    from genai_platform.application.gateway import ModelGateway
+E   ModuleNotFoundError: No module named 'genai_platform.application.gateway'
+______________ ERROR collecting tests/oracle/test_gateway_api.py _______________
+ImportError while importing test module '/Users/victorbersanre/Projetos/enterprise-genai-gateway/tests/oracle/test_gateway_api.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+../../.local/share/uv/python/cpython-3.12.16-macos-aarch64-none/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/oracle/test_gateway_api.py:12: in <module>
+    from doubles_gateway import (
+tests/doubles_gateway.py:21: in <module>
+    from genai_platform.application.gateway import ModelGateway
+E   ModuleNotFoundError: No module named 'genai_platform.application.gateway'
+=========================== short test summary info ============================
+ERROR tests/oracle/test_gateway_resilience.py
+ERROR tests/oracle/test_gateway_api.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 2 errors during collection !!!!!!!!!!!!!!!!!!!!
+2 errors in 0.75s

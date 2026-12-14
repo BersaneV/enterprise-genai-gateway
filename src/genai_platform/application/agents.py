@@ -113,7 +113,7 @@ class SearchDocuments:
         for key, score in fused:
             hit = found[key]
             domain = hit.metadata.get("domain", "")
-            if not self._access.allows(role, domain):
+            if not self._access.allows_any(role.split(","), domain):  # "a,b": the caller's roles
                 continue  # a passage the role may not read does not even show up as absent
             if not self._guard.check_document(hit.text).allowed:
                 self._record("search_quarantined", "indirect injection", {"doc_id": hit.doc_id})

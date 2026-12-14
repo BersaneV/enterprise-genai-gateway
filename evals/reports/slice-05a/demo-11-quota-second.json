@@ -1,0 +1,14 @@
+{
+  "scenario": "11-quota-second",
+  "claim": "a spent token quota is a 429",
+  "user": "visitor",
+  "request": {
+    "question": "How long are security audit logs retained?"
+  },
+  "status": 429,
+  "ok": true,
+  "retry_after": "827",
+  "response": {
+    "detail": "token quota exhausted: 259 of 100 tokens used in this 3600 s window; retry in 827 s"
+  }
+}

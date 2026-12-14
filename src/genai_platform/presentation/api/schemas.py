@@ -26,6 +26,7 @@ from genai_platform.domain.answers import (
 )
 from genai_platform.domain.governance import AuditEvent
 from genai_platform.domain.guardrails import Finding
+from genai_platform.domain.routing import RouteInfo
 
 MAX_INPUT_TOKENS = (
     1000  # question budget; context and history have their own budget in the use case
@@ -46,6 +47,17 @@ class AskRequest(BaseModel):
     max_tokens: int = Field(
         default=512, ge=16, le=MAX_OUTPUT_TOKENS, description="Answer length cap."
     )
+    model: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Ask for a catalog model by name (403 if your roles may not use it); omitted,"
+        " the gateway routes by the catalog's strategy.",
+    )
+    documents: list[Annotated[str, StringConstraints(min_length=1, max_length=300)]] | None = Field(
+        default=None,
+        max_length=10,
+        description="Limit the answer to these document ids (403 if your roles may not read one).",
+    )
 
     @field_validator("question")
     @classmethod
@@ -53,6 +65,19 @@ class AskRequest(BaseModel):
         if estimate_tokens(question) > MAX_INPUT_TOKENS:
             raise ValueError(f"question exceeds the {MAX_INPUT_TOKENS}-token input limit")
         return question
+
+
+class DevLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=64)
+
+
+class DevTokenOut(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"  # noqa: S105 - the scheme name, not a password
+    subject: str
+    roles: list[str]
 
 
 class CitationOut(BaseModel):
@@ -106,6 +131,21 @@ class FindingOut(BaseModel):
         return cls(kind=f.kind, detail=f.detail, score=f.score)
 
 
+class RouteOut(BaseModel):
+    selected: str = Field(description="The model the router chose to start with.")
+    strategy: Literal["static", "content", "metric", "explicit"]
+    reason: str = Field(description="Why the router chose it, in words.")
+    complexity: float | None = Field(description="Complexity score (content routing only).")
+    cascade: list[str] = Field(description="Models it would try next, in order.")
+    fallbacks: list[str] = Field(description="Models actually tried after the selected one.")
+
+    @classmethod
+    def of(cls, r: RouteInfo) -> RouteOut:
+        return cls(selected=r.selected, strategy=r.strategy,  # type: ignore[arg-type]
+                   reason=r.reason, complexity=r.complexity, cascade=list(r.cascade),
+                   fallbacks=list(r.fallbacks))  # fmt: skip
+
+
 class AnswerOut(BaseModel):
     answer_id: str = Field(description="Key of the audit record; GET .../{answer_id}/lineage.")
     question: str = Field(description="The question as sent to the model, PII masked.")
@@ -120,10 +160,15 @@ class AnswerOut(BaseModel):
     plan: PlanOut = Field(description="How the question was rewritten, expanded and decomposed.")
     prompt: str = Field(description="Governed prompt template used, name@version.")
     conversation_id: str
-    model: str
+    model: str = Field(description="The model that answered (after any fallback).")
+    route: RouteOut | None = Field(
+        default=None, description="How the gateway chose the model; absent without a gateway."
+    )
 
     @classmethod
-    def of(cls, a: Answer, conversation_id: str, model: str) -> AnswerOut:
+    def of(
+        cls, a: Answer, conversation_id: str, model: str, route: RouteInfo | None = None
+    ) -> AnswerOut:
         return cls(
             answer_id=a.id,
             question=a.question,
@@ -139,6 +184,7 @@ class AnswerOut(BaseModel):
             prompt=a.prompt,
             conversation_id=conversation_id,
             model=model,
+            route=RouteOut.of(route) if route else None,
         )
 
 

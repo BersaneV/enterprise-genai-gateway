@@ -1,0 +1,16 @@
+{
+  "scenario": "05-document-forbidden",
+  "claim": "naming a document the role may not read is a 403",
+  "user": "ana",
+  "request": {
+    "question": "How long are security audit logs retained?",
+    "documents": [
+      "files/policies/data-retention-schedule.csv"
+    ]
+  },
+  "status": 403,
+  "ok": true,
+  "response": {
+    "detail": "document 'files/policies/data-retention-schedule.csv' is not available to role(s) employee"
+  }
+}
