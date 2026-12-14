@@ -9,7 +9,7 @@
       "user": "caio",
       "question": "How long are security audit logs retained?",
       "status": 200,
-      "seconds": 2.59,
+      "seconds": 2.44,
       "ok": true,
       "from_cache": null,
       "similarity": null,
@@ -57,7 +57,7 @@
       "user": "caio",
       "question": "For how long are security audit logs kept?",
       "status": 200,
-      "seconds": 0.08,
+      "seconds": 0.09,
       "ok": true,
       "from_cache": "semantic",
       "similarity": 0.9838,
@@ -81,7 +81,7 @@
       "user": "caio",
       "question": "How long do we keep job applicant resumes?",
       "status": 200,
-      "seconds": 3.5,
+      "seconds": 3.21,
       "ok": true,
       "from_cache": null,
       "similarity": null,
@@ -103,7 +103,7 @@
       "user": "caio",
       "question": "How long do we keep job applicant resumes?",
       "status": 200,
-      "seconds": 0.06,
+      "seconds": 0.05,
       "ok": true,
       "from_cache": "exact",
       "similarity": 1.0,
@@ -125,7 +125,7 @@
       "user": "ana",
       "question": "How long do we keep job applicant resumes?",
       "status": 200,
-      "seconds": 1.11,
+      "seconds": 1.0,
       "ok": true,
       "from_cache": null,
       "similarity": null,
@@ -155,7 +155,7 @@
         false,
         false
       ],
-      "seconds": 7.19,
+      "seconds": 6.69,
       "ok": true
     },
     {
@@ -172,14 +172,14 @@
         false,
         false
       ],
-      "seconds": 4.2,
+      "seconds": 3.64,
       "ok": true
     }
   ],
   "throughput": {
     "questions": 4,
-    "one_by_one_seconds": 11.62,
-    "batch_seconds": 9.11,
+    "one_by_one_seconds": 9.85,
+    "batch_seconds": 7.37,
     "one_by_one_output_tokens": 338,
     "batch_output_tokens": 338,
     "ok": true
