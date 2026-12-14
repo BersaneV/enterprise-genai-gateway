@@ -3,6 +3,7 @@
 POST /v1/answers            synchronous answer
 POST /v1/answers/stream     server-sent events: plan, sources, token..., done (or error)
 POST /v1/answer-jobs        asynchronous answer: 202 + job id; GET /v1/answer-jobs/{id} for status
+POST /v1/answer-batches     several questions answered in parallel, one status per item
 POST /v1/documents          upload a document: 202 + id; GET /v1/documents/{id} for status
 GET  /v1/answers/{id}/lineage   answer -> passages -> documents -> versions, prompt, model, policy
 POST /v1/sql-answers        text-to-SQL over the allowlisted tables, as a read-only database role
@@ -14,6 +15,7 @@ POST /v1/auth/dev-token     a development token for a listed local user (ENV=loc
 Every /v1 route except the webhook and the dev-token one needs `Authorization: Bearer <JWT>` when
 the app is built with an identity provider (401 otherwise). With a gateway the answer routes also
 pass RBAC (403), the rate limit and the token quota (429), and say which model answered and why.
+The answer routes share one concurrency limit (429 when it is full).
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ import threading
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from itertools import chain
 from pathlib import PurePosixPath
 from typing import Annotated, NamedTuple
@@ -36,6 +39,7 @@ from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from genai_platform.application.concurrency import ConcurrencyLimit
 from genai_platform.application.gateway import ModelGateway, RoutedCall
 from genai_platform.application.governance import AnswerWithSql, SqlRejectedError
 from genai_platform.application.ingestion import IngestDocument
@@ -68,7 +72,7 @@ from genai_platform.application.reviews import (
     UnknownReview,
 )
 from genai_platform.domain.agents import Limits, verify_webhook_signature
-from genai_platform.domain.answers import confidence_label
+from genai_platform.domain.answers import PromptTooLargeError, confidence_label
 from genai_platform.domain.documents import (
     DocumentMetadata,
     QuarantinedDocumentError,
@@ -81,6 +85,9 @@ from genai_platform.presentation.api.schemas import (
     AnswerOut,
     ApprovalOut,
     AskRequest,
+    BatchItemOut,
+    BatchOut,
+    BatchRequest,
     CitationOut,
     DecisionRequest,
     DevLoginRequest,
@@ -113,7 +120,10 @@ ACCESS_ERRORS: dict[int | str, dict[str, object]] = {
     401: {"model": ErrorOut, "description": "No valid bearer token."},
     403: {"model": ErrorOut, "description": "Your roles may not use that model or document."},
     422: {"model": ErrorOut, "description": "Invalid request, or a model not in the catalog."},
-    429: {"model": ErrorOut, "description": "Rate limit or token quota spent; see Retry-After."},
+    429: {
+        "model": ErrorOut,
+        "description": "Rate limit or token quota spent, or too much in progress; see Retry-After.",
+    },
     503: {"model": ErrorOut, "description": "The model catalog could not be loaded."},
 }
 
@@ -165,18 +175,73 @@ class Admission(NamedTuple):
     call: RoutedCall | None
 
 
-def admit(request: AskRequest, http: Request, who: Who) -> Admission:
-    """RBAC, rate limit, token quota and routing happen here, before any model is called. It is a
-    dependency, so a refusal is an HTTP status even for the streaming route."""
+class _Slot:
+    """One unit of the concurrency limit, held for a request until its response is sent."""
+
+    def __init__(self, limit: ConcurrencyLimit) -> None:
+        self._limit, self._held = limit, limit.take()
+
+    def keep(self) -> Callable[[], None]:
+        """Hand the slot to background work, which must call what is returned when it ends."""
+        held, self._held = self._held, 0
+        return partial(self._limit.give, held)
+
+    def release(self) -> None:
+        self.keep()()
+
+
+def answer_slot(http: Request) -> Iterator[_Slot]:
+    """Taken before admission, so refused work costs no rate limit and no quota. FastAPI runs the
+    end of this dependency after the response is sent, streamed ones included."""
+    slot = _Slot(http.app.state.limit)
+    try:
+        yield slot
+    finally:
+        slot.release()
+
+
+Slot = Annotated[_Slot, Depends(answer_slot)]
+
+
+def _admission(
+    request: AskRequest, gateway: ModelGateway | None, who: Principal | None
+) -> Admission:
+    """RBAC, rate limit, token quota and routing, before any model is called."""
     if who is None:
         return Admission(Caller(), None)
-    gateway: ModelGateway | None = http.app.state.gateway
     call = gateway.open(who, request.question, model=request.model) if gateway else None
     documents = tuple(request.documents or ())
-    return Admission(Caller(who.subject, who.roles, call, documents), call)
+    variant = call.variant if call else ""
+    return Admission(Caller(who.subject, who.roles, call, documents, variant), call)
+
+
+def admit(request: AskRequest, http: Request, who: Who, _: Slot) -> Admission:
+    """A dependency, so a refusal is an HTTP status even for the streaming route."""
+    return _admission(request, http.app.state.gateway, who)
 
 
 Admitted = Annotated[Admission, Depends(admit)]
+
+
+def _item_failure(index: int, error: Exception) -> BatchItemOut:
+    """One failed item of a batch, with the status it would have had as a single request."""
+    statuses: tuple[tuple[type[Exception] | tuple[type[Exception], ...], int, str], ...] = (
+        (AccessDeniedError, 403, ""),
+        (UsageLimitError, 429, ""),
+        ((UnknownModelError, PromptTooLargeError), 422, ""),
+        (CatalogError, 503, "model catalog unavailable: "),
+        (LLMTimeoutError, 504, "model timed out after retries: "),
+        (LLMError, 502, "model failed: "),
+    )
+    for kind, status, prefix in statuses:
+        if isinstance(error, kind):
+            wait = error.retry_after if isinstance(error, UsageLimitError) else None
+            return BatchItemOut(
+                index=index, status=status, error=f"{prefix}{error}", retry_after=wait
+            )
+    log.error("batch item %s failed", index, exc_info=error)
+    detail = f"internal error ({type(error).__name__}); the item was not answered"
+    return BatchItemOut(index=index, status=500, error=detail)
 
 
 class StreamStart(NamedTuple):
@@ -197,7 +262,7 @@ def start_stream(request: AskRequest, http: Request, admitted: Admitted) -> Stre
     events = answers.stream(request.question, cid, request.max_tokens, admitted.caller)
     try:
         first = next(events)
-    except AccessDeniedError:
+    except (AccessDeniedError, PromptTooLargeError):
         if admitted.call:
             admitted.call.close()
         raise
@@ -264,6 +329,8 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
     identity: IdentityProvider | None = None,
     issuer: TokenIssuer | None = None,
     dev_users: Mapping[str, Sequence[str]] | None = None,
+    max_concurrent_answers: int = 16,
+    max_batch_items: int = 16,
 ) -> FastAPI:
     if gateway is not None and identity is None:
         raise ValueError("a gateway meters and authorises per user: it needs an identity provider")
@@ -274,6 +341,7 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
     )
     app.state.gateway = gateway
     app.state.answers = answers
+    limit = app.state.limit = ConcurrencyLimit(max_concurrent_answers)
     if identity is not None:
         app.add_middleware(_Authenticate, identity=identity)
     pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="api-work")
@@ -296,6 +364,10 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
 
     @app.exception_handler(UnknownModelError)
     def _unknown_model(_: Request, error: UnknownModelError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=422)
+
+    @app.exception_handler(PromptTooLargeError)
+    def _too_large(_: Request, error: PromptTooLargeError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)
 
     @app.exception_handler(LLMTimeoutError)
@@ -372,21 +444,55 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
             if call:
                 call.close()
 
-    def _run(key: str, work: Callable[[], AnswerOut]) -> None:
+    def _run(key: str, work: Callable[[], AnswerOut], done: Callable[[], None]) -> None:
         jobs.put(key, JobOut(id=key, status="running"))
         try:
             jobs.put(key, JobOut(id=key, status="succeeded", result=work()))
         except Exception as error:
             jobs.put(key, JobOut(id=key, status="failed", error=f"{type(error).__name__}: {error}"))
+        finally:
+            done()
 
     @app.post("/v1/answer-jobs", status_code=202, responses=ACCESS_ERRORS, tags=["answers"])
-    def submit(request: AskRequest, admitted: Admitted) -> JobOut:
+    def submit(request: AskRequest, admitted: Admitted, slot: Slot) -> JobOut:
         """Queue an answer; poll `GET /v1/answer-jobs/{job_id}` until it succeeds or fails. The
-        caller is admitted now (403, 429), so a refusal never turns into a failed job."""
+        caller is admitted now (403, 429), so a refusal never turns into a failed job. The job
+        holds its concurrency slot until it ends."""
         key = _new_id()
         job = jobs.put(key, JobOut(id=key, status="queued"))
-        pool.submit(_run, job.id, lambda: _answer(request, *admitted))
+        pool.submit(_run, job.id, lambda: _answer(request, *admitted), slot.keep())
         return job
+
+    @app.post("/v1/answer-batches", responses=ACCESS_ERRORS, tags=["answers"])
+    def batch(request: BatchRequest, who: Who) -> BatchOut:
+        """Answer several questions in parallel. Each item is admitted like a request of its own
+        (RBAC, rate limit, token quota) and gets its own status; the batch runs as many at once as
+        the concurrency limit leaves free."""
+        if len(request.items) > max_batch_items:
+            raise HTTPException(422, f"a batch takes at most {max_batch_items} items")
+        workers = limit.take(len(request.items))
+        try:
+            admitted: list[Admission | BatchItemOut] = []
+            for index, item in enumerate(request.items):  # in order: who gets the last of a quota
+                try:
+                    admitted.append(_admission(item, gateway, who))
+                except Exception as error:
+                    admitted.append(_item_failure(index, error))
+
+            def run(index: int) -> BatchItemOut:
+                admission = admitted[index]
+                if isinstance(admission, BatchItemOut):
+                    return admission
+                try:
+                    result = _answer(request.items[index], *admission)
+                    return BatchItemOut(index=index, status=200, result=result)
+                except Exception as error:
+                    return _item_failure(index, error)
+
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="batch") as parallel:
+                return BatchOut(items=list(parallel.map(run, range(len(admitted)))))
+        finally:
+            limit.give(workers)
 
     @app.get("/v1/answer-jobs/{job_id}", responses={404: {"model": ErrorOut}}, tags=["answers"])
     def job_status(job_id: str) -> JobOut:

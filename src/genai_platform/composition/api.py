@@ -1,6 +1,16 @@
 """Composition root of the HTTP API: ENV=local (default) or ENV=aws picks the adapters.
 
 Run locally:  uv run uvicorn --factory genai_platform.composition.api:create --port 8000
+
+Cost and throughput knobs (environment variables):
+  ANSWER_CACHE              "off" disables the answer cache (ENV=local only: it lives in Postgres)
+  SEMANTIC_CACHE_THRESHOLD  cosine similarity of a semantic hit (0.97); "off": exact matches only
+  CACHE_NAMESPACE           keeps this process's entries apart from everyone else's
+  MAX_PROMPT_TOKENS         estimated tokens one prompt may take (4000)
+  MAX_ANSWER_TOKENS         cap on the answer length a request may ask for (1024)
+  MAX_CONCURRENT_ANSWERS    answers in progress at once, per process (16)
+  MAX_BATCH_ITEMS           questions per batch (16)
+  BEDROCK_PROMPT_CACHING    "1": put a prompt cache point after the system prompt (ENV=aws)
 """
 
 from __future__ import annotations
@@ -13,6 +23,7 @@ import boto3
 from botocore.config import Config
 from fastapi import FastAPI
 
+from genai_platform.application.caching import AnswerCaching
 from genai_platform.application.governance import AnswerWithSql
 from genai_platform.application.ingestion import IngestDocument
 from genai_platform.application.ports import (
@@ -40,6 +51,7 @@ from genai_platform.infrastructure.aws.bedrock import (
 from genai_platform.infrastructure.aws.dynamodb import DynamoConversationStore
 from genai_platform.infrastructure.local.conversations import PostgresConversationStore
 from genai_platform.infrastructure.local.ollama_chat import OllamaChat
+from genai_platform.infrastructure.local.pg_answer_cache import PostgresAnswerCache
 from genai_platform.infrastructure.local.prompts import YamlPromptRegistry
 from genai_platform.infrastructure.local.rerankers import FastembedReranker
 from genai_platform.presentation.api.app import create_app
@@ -70,7 +82,11 @@ def _rag_aws() -> tuple[LLMProvider, Reranker, PromptRegistry, ConversationStore
         config=Config(read_timeout=timeout, retries={"total_max_attempts": 1}),
     )
     return (
-        BedrockConverse(runtime, os.environ.get("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0")),
+        BedrockConverse(
+            runtime,
+            os.environ.get("BEDROCK_MODEL_ID", "amazon.nova-lite-v1:0"),
+            prompt_caching=os.environ.get("BEDROCK_PROMPT_CACHING") == "1",
+        ),
         BedrockReranker(boto3.client("bedrock-agent-runtime"), os.environ["RERANK_MODEL_ARN"]),
         BedrockPromptRegistry(
             boto3.client("bedrock-agent"),
@@ -80,6 +96,20 @@ def _rag_aws() -> tuple[LLMProvider, Reranker, PromptRegistry, ConversationStore
             },
         ),
         DynamoConversationStore(boto3.client("dynamodb"), os.environ["CONVERSATIONS_TABLE"]),
+    )
+
+
+def answer_cache(env: str, adapters: Adapters) -> AnswerCaching | None:
+    """The answer cache of the local stack (Postgres + pgvector). None on AWS, whose S3 Vectors
+    index has no corpus version to invalidate with."""
+    if env != "local" or os.environ.get("ANSWER_CACHE") == "off":
+        return None
+    threshold = os.environ.get("SEMANTIC_CACHE_THRESHOLD", "0.97")
+    return AnswerCaching(
+        PostgresAnswerCache(os.environ["DATABASE_URL"]),
+        embedder=adapters.embedder,
+        threshold=None if threshold == "off" else float(threshold),
+        namespace=os.environ.get("CACHE_NAMESPACE", ""),
     )
 
 
@@ -108,7 +138,10 @@ def _services(
     return s.answers, s.ingest, s.audit, s.sql
 
 
-def _build(env: str, adapters: Adapters, collection: str) -> Services:
+def _build(
+    env: str, adapters: Adapters, collection: str, cache: AnswerCaching | None = None
+) -> Services:
+    """`cache` only for the API: evaluations and the benchmark must measure the models."""
     llm, reranker, prompts, conversations = _rag_local() if env == "local" else _rag_aws()
     guardrails, audit = guardrails_and_audit(env)
     answers = AnswerQuestion(
@@ -122,6 +155,9 @@ def _build(env: str, adapters: Adapters, collection: str) -> Services:
         guardrails=guardrails,
         audit=audit,
         access=access_policy(),
+        cache=cache,
+        max_prompt_tokens=int(os.environ.get("MAX_PROMPT_TOKENS", "4000")),
+        max_answer_tokens=int(os.environ.get("MAX_ANSWER_TOKENS", "1024")),
     )
     ingest = IngestDocument(
         parser=adapters.parser,
@@ -142,7 +178,7 @@ def create() -> FastAPI:
     env = os.environ.get("ENV", "local")
     collection = os.environ.get("ANSWER_COLLECTION", DEFAULT_COLLECTION)
     adapters = build(env, Path(os.environ.get("CORPUS_DIR", "data/corpus")))
-    s = _build(env, adapters, collection)
+    s = _build(env, adapters, collection, answer_cache(env, adapters))
     stack: GatewayStack = gateway_stack(env, s.audit)
     # On AWS the agents and the webhook are opt-in (their routes answer 503 until configured).
     agents = env == "local" or bool(os.environ.get("BEDROCK_AGENT_MODEL_ID"))
@@ -164,6 +200,8 @@ def create() -> FastAPI:
         identity=stack.identity,
         issuer=stack.issuer,
         dev_users=stack.dev_users,
+        max_concurrent_answers=int(os.environ.get("MAX_CONCURRENT_ANSWERS", "16")),
+        max_batch_items=int(os.environ.get("MAX_BATCH_ITEMS", "16")),
     )
 
 

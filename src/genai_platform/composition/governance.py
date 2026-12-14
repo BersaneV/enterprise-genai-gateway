@@ -12,6 +12,7 @@ from functools import partial
 from pathlib import Path
 
 import boto3
+from fastapi import FastAPI
 
 from genai_platform.application.governance import AnswerWithSql, ApplyRetention
 from genai_platform.application.ingestion import IngestDocument
@@ -100,9 +101,13 @@ def retention(env: str, audit: AuditLog) -> ApplyRetention:
         from genai_platform.infrastructure.local.conversations import (  # noqa: PLC0415
             PostgresConversationStore,
         )
+        from genai_platform.infrastructure.local.pg_answer_cache import (  # noqa: PLC0415
+            PostgresAnswerCache,
+        )
 
         # DynamoDB conversations expire by TTL (DynamoConversationStore writes the attribute).
         targets["conversations"] = PostgresConversationStore(os.environ["DATABASE_URL"])
+        targets["answer_cache"] = PostgresAnswerCache(os.environ["DATABASE_URL"])
     return ApplyRetention(targets=targets, days=load_policy(POLICY).retention_days, audit=audit)
 
 
@@ -133,9 +138,14 @@ def commands(env: str) -> SecurityCommands:
             corpus_pii=[*pii["names"], *pii["emails"], *pii["phones"]],
         )
 
+    def app() -> FastAPI:
+        # The security scenarios must show what the guardrails do now, not a cached answer.
+        os.environ.setdefault("ANSWER_CACHE", "off")
+        return api.create()
+
     return SecurityCommands(
         evaluation=evaluation,
-        app=api.create,
+        app=app,
         retention=lambda: retention(env, audit_log(env)),
         model=os.environ.get("CHAT_MODEL", "qwen3.5:4b")
         if env == "local"

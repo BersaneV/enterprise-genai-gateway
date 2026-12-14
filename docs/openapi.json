@@ -86,7 +86,7 @@
             }
           },
           "429": {
-            "description": "Rate limit or token quota spent; see Retry-After.",
+            "description": "Rate limit or token quota spent, or too much in progress; see Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -183,7 +183,7 @@
             }
           },
           "429": {
-            "description": "Rate limit or token quota spent; see Retry-After.",
+            "description": "Rate limit or token quota spent, or too much in progress; see Retry-After.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -211,7 +211,7 @@
           "answers"
         ],
         "summary": "Submit",
-        "description": "Queue an answer; poll `GET /v1/answer-jobs/{job_id}` until it succeeds or fails. The\ncaller is admitted now (403, 429), so a refusal never turns into a failed job.",
+        "description": "Queue an answer; poll `GET /v1/answer-jobs/{job_id}` until it succeeds or fails. The\ncaller is admitted now (403, 429), so a refusal never turns into a failed job. The job\nholds its concurrency slot until it ends.",
         "operationId": "submit_v1_answer_jobs_post",
         "requestBody": {
           "content": {
@@ -265,7 +265,89 @@
             }
           },
           "429": {
-            "description": "Rate limit or token quota spent; see Retry-After.",
+            "description": "Rate limit or token quota spent, or too much in progress; see Retry-After.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The model catalog could not be loaded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/answer-batches": {
+      "post": {
+        "tags": [
+          "answers"
+        ],
+        "summary": "Batch",
+        "description": "Answer several questions in parallel. Each item is admitted like a request of its own\n(RBAC, rate limit, token quota) and gets its own status; the batch runs as many at once as\nthe concurrency limit leaves free.",
+        "operationId": "batch_v1_answer_batches_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your roles may not use that model or document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request, or a model not in the catalog.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit or token quota spent, or too much in progress; see Retry-After.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1106,7 +1188,7 @@
           "model": {
             "type": "string",
             "title": "Model",
-            "description": "The model that answered (after any fallback)."
+            "description": "The model that answered (after any fallback); on a cache hit, the model that wrote the stored answer: no model ran for this request."
           },
           "route": {
             "anyOf": [
@@ -1117,7 +1199,26 @@
                 "type": "null"
               }
             ],
-            "description": "How the gateway chose the model; absent without a gateway."
+            "description": "How the gateway chose the model; absent without a gateway or on a cache hit."
+          },
+          "cache": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CacheOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when served from the cache."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageOut"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "The answer was cut at the response size limit."
           }
         },
         "type": "object",
@@ -1135,7 +1236,9 @@
           "plan",
           "prompt",
           "conversation_id",
-          "model"
+          "model",
+          "usage",
+          "truncated"
         ],
         "title": "AnswerOut"
       },
@@ -1303,6 +1406,93 @@
         ],
         "title": "AuditEventOut"
       },
+      "BatchItemOut": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status",
+            "description": "The HTTP status the item would have had on its own."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After",
+            "description": "Seconds, for a 429."
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "status"
+        ],
+        "title": "BatchItemOut"
+      },
+      "BatchOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BatchOut"
+      },
+      "BatchRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AskRequest"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BatchRequest"
+      },
       "Body_upload_v1_documents_post": {
         "properties": {
           "file": {
@@ -1317,6 +1507,35 @@
           "file"
         ],
         "title": "Body_upload_v1_documents_post"
+      },
+      "CacheOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "semantic"
+            ],
+            "title": "Kind"
+          },
+          "similarity": {
+            "type": "number",
+            "title": "Similarity",
+            "description": "Cosine similarity; 1.0 for the same question."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "The model that wrote the answer, for an earlier request."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "similarity",
+          "model"
+        ],
+        "title": "CacheOut"
       },
       "CitationOut": {
         "properties": {
@@ -1683,6 +1902,11 @@
             "type": "boolean",
             "title": "Blocked"
           },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached",
+            "description": "Served from the cache: no model ran for this answer."
+          },
           "links": {
             "items": {
               "$ref": "#/components/schemas/LineageLinkOut"
@@ -1715,6 +1939,7 @@
           "policy",
           "grounded",
           "blocked",
+          "cached",
           "links",
           "findings",
           "events"
@@ -2041,6 +2266,32 @@
           "output"
         ],
         "title": "ToolCallOut"
+      },
+      "UsageOut": {
+        "properties": {
+          "estimated_prompt_tokens": {
+            "type": "integer",
+            "title": "Estimated Prompt Tokens",
+            "description": "Answer prompt, estimated before the call."
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens",
+            "description": "Every model call: reported, or estimated for a stream."
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estimated_prompt_tokens",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "title": "UsageOut",
+        "description": "Tokens of this request; all zero when no language model was called (a cache hit)."
       },
       "ValidationError": {
         "properties": {
