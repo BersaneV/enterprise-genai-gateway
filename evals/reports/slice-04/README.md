@@ -11,13 +11,16 @@ Every file here is produced by committed code; the commands reproduce them.
 
 ## Real-model result
 
+Recalculate mean, median and nearest-rank p95 from the six stored runs with `python3 evals/reports/slice-04/summarize.py` from the repository root. For three observations per path p95 equals the maximum. Durations describe the entire scripted workflow, including the decision step.
+
+
 Agents on `qwen3.5:4b` (supervisor, researcher, analyst, writer); the compliance verdict is a vote of
 `qwen3.5:4b`, `gpt-oss:20b` and `granite4:3b`. Date 2026-12-09, 3 attempts per path:
 
 | Path | Passed | Mean time |
 |---|---|---|
-| approve (pause, yes, ticket created exactly once) | 3/3 | 105.6 s |
-| deny (pause, no, no ticket) | 3/3 | 103.3 s |
+| approve (pause, yes, ticket created exactly once) | 3/3 | 102.4 s |
+| deny (pause, no, no ticket) | 3/3 | 98.7 s |
 
 "Passed" means the **flow** held: the review paused with no ticket in the legacy system, the decision was applied,
 and the system ended in the right state. It does not mean the finding is correct. In the transcript the researcher

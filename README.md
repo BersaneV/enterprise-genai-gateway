@@ -1,11 +1,22 @@
 # Enterprise GenAI Gateway & Agentic RAG
 
-A multi-agent enterprise assistant for technical and compliance documents, built to demonstrate, skill by skill,
-everything the **AWS Certified Generative AI Developer – Professional (AIP-C01)** exam covers, at zero cost.
+Review a policy against a compliance requirement, inspect the evidence and decide whether to open a ticket. A Python supervisor coordinates three specialists with Strands Agents. Two MCP servers connect the workflow to documents and enterprise tools.
 
-**Dual mode.** The same code runs on a free local stack (`ENV=local`: Ollama, pgvector, Presidio, Phoenix) or on
-Amazon Bedrock and managed AWS services (`ENV=aws`). The AWS side is infrastructure as code, synthesized and
-security-checked in CI, never left running.
+[Watch the 90-second walkthrough](docs/review-demo.mp4) · [Reproduce the experiment](evals/reports/slice-04/README.md) · [Inspect the transcript](evals/reports/slice-04/demo-transcript.md)
+
+![Supervisor, specialists and the human approval boundary](docs/review-flow.png)
+
+### What happens before a ticket is created?
+
+| Waiting for review | Approved | Declined |
+|---|---|---|
+| ![Pending](evals/reports/slice-04/e2e-1-approval-pending.png) | ![Approved](evals/reports/slice-04/e2e-2-approved.png) | ![Denied](evals/reports/slice-04/e2e-3-denied.png) |
+
+These UI tests simulate the API. In a separate [local Ollama run](evals/reports/slice-04/demo-results.json), all three approvals created exactly one ticket each and all three denials left the count unchanged. The transcript also shows a missed source. A correct approval flow can still carry a flawed finding.
+
+### Runtime and scope
+
+The local stack uses Ollama and pgvector. The AWS configuration targets Bedrock and managed services. The coverage map tracks the AWS AIP-C01 objectives. Local tests do not establish production readiness on AWS.
 
 > **Project status** — This branch covers slices 1–4, including document retrieval, multi-agent reviews and two MCP servers. See the [coverage map](docs/coverage.md) for implementation and test evidence.
 >
