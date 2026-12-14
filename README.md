@@ -1,18 +1,12 @@
 # Enterprise GenAI Gateway & Agentic RAG
 
-Review a policy against a compliance requirement, inspect the evidence and decide whether to open a ticket. A Python supervisor coordinates three specialists with Strands Agents. Two MCP servers connect the workflow to documents and enterprise tools.
+Review a policy against a compliance requirement, inspect the evidence and decide whether to open a ticket. A Python supervisor coordinates research, assessment and drafting with Strands Agents. Two MCP servers connect the workflow to documents and enterprise tools.
 
-[Watch the 90-second walkthrough](docs/review-demo.mp4) · [Reproduce the experiment](evals/reports/slice-04/README.md) · [Inspect the transcript](evals/reports/slice-04/demo-transcript.md)
+[![The approval screen shows the proposed ticket, a completed review after approval, and a denial with no ticket.](evals/reports/slice-04/approval-preview.gif)](evals/reports/slice-04/approval-preview.mp4)
 
-![Supervisor, specialists and the human approval boundary](docs/review-flow.png)
+[Replay the 12-second preview](evals/reports/slice-04/approval-preview.mp4) · [Watch the 90-second walkthrough](docs/review-demo.mp4) · [Read the demo and run it locally](evals/reports/slice-04/README.md)
 
-### What happens before a ticket is created?
-
-| Waiting for review | Approved | Declined |
-|---|---|---|
-| ![Pending](evals/reports/slice-04/e2e-1-approval-pending.png) | ![Approved](evals/reports/slice-04/e2e-2-approved.png) | ![Denied](evals/reports/slice-04/e2e-3-denied.png) |
-
-These UI tests simulate the API. In a separate [local Ollama run](evals/reports/slice-04/demo-results.json), all three approvals created exactly one ticket each and all three denials left the count unchanged. The transcript also shows a missed source. A correct approval flow can still carry a flawed finding.
+The preview uses Playwright captures with a simulated API. In a separate local Ollama run, all three approvals created one ticket each in the mock legacy system and all three denials left the count unchanged. The recorded run also shows that the agent missed the relevant password standard. [Run data](evals/reports/slice-04/demo-results.json) · [Transcript and tool trail](evals/reports/slice-04/demo-transcript.md)
 
 ### Runtime and scope
 
@@ -61,6 +55,8 @@ The corpus in `data/corpus/` is NIST SP 800-53 Rev. 5 (public domain) plus inter
 with invented PII; provenance in [`data/corpus/SOURCES.md`](data/corpus/SOURCES.md).
 
 ## Agents and MCP (slice 4)
+
+![The supervisor delegates to a researcher, analyst and writer, then stops for human approval before creating a ticket.](docs/review-flow.png)
 
 A **compliance review**: a supervisor agent delegates to a researcher, a compliance analyst and a writer
 (agents-as-tools on [Strands Agents](https://github.com/strands-agents), the same specialists also run as a
