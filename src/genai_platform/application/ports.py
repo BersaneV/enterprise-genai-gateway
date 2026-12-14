@@ -15,6 +15,7 @@ from genai_platform.domain.agents import (
     TicketDraft,
 )
 from genai_platform.domain.answers import Message, PromptTemplate
+from genai_platform.domain.cache import CachedAnswer
 from genai_platform.domain.documents import Chunk, Entity, SearchHit, SourceDocument
 from genai_platform.domain.governance import AuditEvent
 from genai_platform.domain.guardrails import GuardResult, PiiSpan
@@ -74,6 +75,28 @@ class MetadataUpdatable(Protocol):
     def update_metadata(self, collection: str, chunks: Sequence[Chunk]) -> int:
         """Update metadata and ordinal of the chunks that exist; return how many changed."""
         ...
+
+
+@runtime_checkable
+class Versioned(Protocol):
+    """Optional VectorIndex capability: a value that changes with every write to the corpus. Answers
+    are cached only over an index that has it."""
+
+    def version(self, collection: str) -> str: ...
+
+
+class AnswerCache(Protocol):
+    """Cached answers, each visible only inside its scope."""
+
+    def get(self, scope: str, key: str) -> CachedAnswer | None: ...
+
+    def nearest(self, scope: str, vector: Sequence[float]) -> tuple[CachedAnswer, float] | None:
+        """The entry of the scope whose vector is most similar, with its cosine similarity."""
+        ...
+
+    def put(
+        self, scope: str, key: str, vector: Sequence[float] | None, entry: CachedAnswer
+    ) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -286,7 +309,7 @@ class UsageLimitError(Exception):
 
     def __init__(self, message: str, *, retry_after: int, kind: str) -> None:
         super().__init__(message)
-        self.retry_after, self.kind = retry_after, kind  # kind: tokens | requests
+        self.retry_after, self.kind = retry_after, kind  # kind: tokens | requests | concurrency
 
 
 class QuotaExceededError(UsageLimitError):
@@ -295,6 +318,10 @@ class QuotaExceededError(UsageLimitError):
 
 class RateLimitedError(UsageLimitError):
     """Too many requests in the window."""
+
+
+class ConcurrencyLimitError(UsageLimitError):
+    """Too much work already in progress."""
 
 
 class UnknownModelError(LookupError):

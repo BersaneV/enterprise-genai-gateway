@@ -164,6 +164,7 @@ grounding:
 retention_days:
   conversations: 90
   audit: 365
+  answer_cache: 30  # cached answers and the passages they quote (PII masked)
 
 text_to_sql:
   tables: [retention_schedule, security_controls]
