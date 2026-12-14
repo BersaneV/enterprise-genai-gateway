@@ -7,8 +7,9 @@ everything the **AWS Certified Generative AI Developer – Professional (AIP-C01
 Amazon Bedrock and managed AWS services (`ENV=aws`). The AWS side is infrastructure as code, synthesized and
 security-checked in CI, never left running.
 
-> Status: **slice 1 of 10**, ingestion and vector index. Features land slice by slice; [`docs/coverage.md`](docs/coverage.md)
-> shows which of the guide's 98 skills are done and where the evidence is.
+> **Project status** — This branch covers slices 1–4, including document retrieval, multi-agent reviews and two MCP servers. See the [coverage map](docs/coverage.md) for implementation and test evidence.
+>
+> **Model routing (slice 5a)** — Available on the [development branch](https://github.com/BersaneV/enterprise-genai-gateway/tree/feat/slice-05a-routing-resilience). The [router](https://github.com/BersaneV/enterprise-genai-gateway/blob/23cedc73d474762e8f644d0c4ebea92baa4d4ff5/src/genai_platform/application/routing.py) selects eligible models using latency, error rate or cost. Review the [metrics implementation](https://github.com/BersaneV/enterprise-genai-gateway/blob/23cedc73d474762e8f644d0c4ebea92baa4d4ff5/src/genai_platform/infrastructure/local/metrics.py) and [routing tests](https://github.com/BersaneV/enterprise-genai-gateway/blob/23cedc73d474762e8f644d0c4ebea92baa4d4ff5/tests/test_gateway_units.py).
 
 ## Quick start
 
