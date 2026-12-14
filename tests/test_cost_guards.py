@@ -1,8 +1,12 @@
 """Slice 5b rules beyond the oracle: what holds a concurrency slot, what is never cached, what a
 broken corpus version does, the composition knobs, retention and the cache demo script."""
 
+import json
 import shutil
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -19,10 +23,14 @@ from genai_platform.application.ports import ConcurrencyLimitError
 from genai_platform.composition import api as composition_api
 from genai_platform.composition import gateway as composition_gateway
 from genai_platform.composition.governance import audit_log, retention
+from genai_platform.domain.answers import Message
 from genai_platform.domain.cache import guard_terms
+from genai_platform.infrastructure.aws.bedrock import BedrockConverse
 from genai_platform.infrastructure.local.answer_cache import InMemoryAnswerCache
-from genai_platform.infrastructure.local.embedders import HashingEmbedder
+from genai_platform.infrastructure.local.embedders import HashingEmbedder, OllamaEmbedder
+from genai_platform.infrastructure.local.ollama_chat import OllamaChat
 from genai_platform.infrastructure.local.postgres import connect
+from genai_platform.infrastructure.local.rerankers import FastembedReranker
 from genai_platform.presentation.api.app import create_app
 from genai_platform.presentation.cli.gateway import (
     AUDIT,
@@ -125,7 +133,7 @@ def test_a_threshold_that_is_not_a_similarity_is_refused(threshold: float) -> No
 
 
 def test_guard_terms_are_identifiers_numbers_and_negations() -> None:
-    assert guard_terms("Does AC-7 apply to v2.1 within 30 days?") == ("30", "ac-7", "v2.1")
+    assert guard_terms("Does AC-7 apply to v2.1 within 30 days?") == ("ac-7", "v2.1", "30")
     assert guard_terms("Don\u2019t we notify?") == guard_terms("Do we not notify?") == ("not",)
     assert guard_terms("Who is notified without delay?") == ("without",)
     assert guard_terms("How long are logs retained?") == ()
@@ -291,3 +299,96 @@ def test_a_question_over_the_limit_is_refused_before_the_planner_runs(tmp_path: 
     api = cache_app(tmp_path, prompts=prompts, answers_options={"max_prompt_tokens": 120})
     assert api.ask(PASSWORDS).status_code == 422
     assert api.calls() == 0
+
+
+def test_numbers_are_signed_and_ordered() -> None:
+    assert guard_terms("Change the limit from 30 to 90") != guard_terms("Change it from 90 to 30")
+    assert guard_terms("Set the offset to -5") != guard_terms("Set the offset to 5")
+    assert guard_terms("Set it to \u22125") == guard_terms("Set it to -5") == ("-5",)
+    assert guard_terms("What does AC-7 say about a SEV-1?") == ("ac-7", "sev-1")
+
+
+class Stopped(FakeProvider):
+    """A model that ran out of its max_tokens, on both routes."""
+
+    def complete(self, *args: Any, **options: Any) -> Any:
+        return replace(super().complete(*args, **options), stop_reason="max_tokens")
+
+    def stream(self, *args: Any, **options: Any) -> Any:
+        yield from super().stream(*args, **options)
+        return "max_tokens"
+
+
+def test_an_answer_stopped_by_the_provider_says_it_was_cut(tmp_path: Path) -> None:
+    providers = {name: Stopped(name) for name in MODELS}
+    api = cache_app(tmp_path, providers=providers, threshold=None)
+    assert api.ask(PASSWORDS).json()["truncated"] is True
+    done = dict(api.stream(PASSWORDS, who="bia", max_tokens=200))["done"]
+    assert done["truncated"] is True
+
+
+@pytest.mark.parametrize(("reason", "expected"), [("length", "max_tokens"), ("stop", None)])
+def test_the_adapters_report_why_a_stream_stopped(
+    monkeypatch: pytest.MonkeyPatch, reason: str, expected: str | None
+) -> None:
+    lines = [{"message": {"content": "hi"}}, {"done": True, "done_reason": reason}]
+
+    @contextmanager
+    def post(self: OllamaChat, body: dict[str, Any]) -> Iterator[list[bytes]]:
+        yield [json.dumps(line).encode() for line in lines]
+
+    monkeypatch.setattr(OllamaChat, "_post", post)
+    events = [
+        {"contentBlockDelta": {"delta": {"text": "hi"}}},
+        {"messageStop": {"stopReason": expected or "end_turn"}},
+        {"metadata": {}},
+    ]
+
+    class Client:
+        def converse_stream(self, **_: Any) -> dict[str, Any]:
+            return {"stream": events}
+
+    ollama = OllamaChat("http://127.0.0.1:1")
+    for provider, stopped in (
+        (ollama, expected),
+        (BedrockConverse(Client(), "m"), expected or "end_turn"),
+    ):
+        chunks = provider.stream([Message("user", "q")], system="s", max_tokens=5)
+        assert next(chunks) == "hi"
+        with pytest.raises(StopIteration) as end:
+            next(chunks)
+        assert end.value.value == stopped
+
+
+def test_a_batch_admits_only_what_can_start(tmp_path: Path) -> None:
+    """Quota for one more request: the second item must not be refused because of a reservation the
+    first one gives back before the second can run."""
+    api = cache_app(
+        tmp_path,
+        limits={"tokens": {"amount": 100, "window_seconds": 3600}},
+        app_options={"max_concurrent_answers": 1},
+    )
+    api.ask(PASSWORDS)  # 30 tokens, now cached
+    out = api.batch([{"question": PASSWORDS}, {"question": PASSWORDS}]).json()["items"]
+    assert [i["status"] for i in out] == [200, 200]
+
+
+def test_two_turns_of_one_conversation_are_not_run_in_parallel(tmp_path: Path) -> None:
+    api = cache_app(tmp_path)
+    turn = {"question": PASSWORDS, "conversation_id": "same"}
+    response = api.batch([turn, turn])
+    assert response.status_code == 422
+    assert "conversation_id" in str(response.json()["detail"])
+    assert api.calls() == 0
+    other = {**turn, "conversation_id": "other"}
+    assert api.batch([turn, other]).status_code == 200
+
+
+def test_another_embedding_or_reranking_model_does_not_reuse_the_cache(tmp_path: Path) -> None:
+    assert OllamaEmbedder("http://127.0.0.1:1", "a-model").model == "a-model"
+    assert FastembedReranker("a-reranker").model == "a-reranker"
+    for part in ("_embedder", "_reranker"):
+        api = cache_app(tmp_path)
+        api.ask(PASSWORDS)
+        getattr(api.answers, part).model = "another"
+        assert api.ask(PASSWORDS).json()["cache"] is None, part

@@ -10,6 +10,7 @@ machine (Ollama, the models pinned in `tools/ollama-models.lock`, the corpus of 
 | `cache-demo.md`, `cache-demo-results.json` | With the real models: a repeated question served from the cache, a paraphrase hit, an analyst's cached answer not served to an employee, batches with per-item RBAC, and batch against one-by-one timing | `make demo-gateway` |
 | `demo-transcript.md`, `demo-results.json`, `demo-NN-*.json` | The 11 routing, RBAC, fallback and limit scenarios of slice 5a, re-run on this code | `make demo-gateway` |
 | `e2e-1-from-cache.png` | The screen for a fresh answer, an exact hit and a semantic hit; axe WCAG 2.1 AA reports no violation | `cd apps/web && npx playwright test e2e/slice-05b.spec.ts` (API simulated at the network edge) |
+| `e2e-2-real-stack-cache.png` | The same question in a new conversation, served from the cache, on the real API, Postgres and Ollama; axe reports no violation | `cd apps/web && ANSWER_CACHE=on E2E_COLLECTION=corpus-hierarchical npx playwright test e2e/slice-05b-real.spec.ts` |
 
 ## When two requests share an answer
 
@@ -25,7 +26,8 @@ serving. Only questions that start a conversation read or write the cache. Never
 * **Semantic matching can be wrong.** The default threshold (0.97, `qwen3-embedding:0.6b`) comes from a hand-made probe of
   6 paraphrase pairs (0.92 to 0.99) and 10 pairs of different questions (0.68 to 0.946; the closest: "public chatbot"
   against "approved internal chatbot"). The margin is thin and the sample tiny; it is not a measured precision. Identifiers,
-  numbers and negations must also be equal. `SEMANTIC_CACHE_THRESHOLD=off` keeps exact matches only.
+  numbers (signed and in order) and negations must also be equal; numbers written as words ("thirty") are not compared,
+  nor are swapped subjects. `SEMANTIC_CACHE_THRESHOLD=off` keeps exact matches only.
 * **Hit rate was not measured**, and it is low by construction in places: the UI continues a conversation after the first
   question (follow-ups never use the cache), and an answer the lexical grounding check of slice 3 cuts short is not cached
   (in the employee batch of `cache-demo.md` one of the two allowed questions is asked again for that reason).

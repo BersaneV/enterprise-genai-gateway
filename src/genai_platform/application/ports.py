@@ -146,7 +146,9 @@ class Completion:
 class LLMProvider(Protocol):
     """Chat model. Messages alternate user/assistant; the system prompt is separate.
 
-    Raise LLMTimeoutError on timeouts and LLMError on any other failure.
+    Raise LLMTimeoutError on timeouts and LLMError on any other failure. A `stream` generator that
+    stopped at `max_tokens` returns "max_tokens" (the StopIteration value), like
+    `Completion.stop_reason`.
     """
 
     model: str

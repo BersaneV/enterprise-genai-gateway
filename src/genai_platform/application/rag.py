@@ -17,8 +17,9 @@ import re
 import sys
 import time
 import uuid
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from dataclasses import asdict, dataclass, field, replace
+from typing import cast
 
 from genai_platform.application.caching import AnswerCaching
 from genai_platform.application.ports import (
@@ -130,6 +131,7 @@ class _Meter:
     input: int = 0
     output: int = 0
     reported: bool = False  # the answer call reported its own usage
+    cut: bool = False  # the provider stopped at max_tokens
 
     def usage(self) -> Usage:
         return Usage(self.estimated_prompt, self.input, self.output)
@@ -284,6 +286,7 @@ class AnswerQuestion:
             meter.input += completion.input_tokens
             meter.output += completion.output_tokens
             meter.reported = True
+            meter.cut = completion.stop_reason == "max_tokens"
             yield completion.text
 
         for event in self._answer(question, conversation_id, generate, who, limit):
@@ -303,9 +306,11 @@ class AnswerQuestion:
         who = caller or Caller()
         llm = who.llm or self._llm
         limit = min(max_tokens, self._max_answer)
-        return self._answer(
-            question, conversation_id, lambda p, _: self._stream(p, limit, llm), who, limit
-        )
+
+        def generate(prepared: _Prepared, meter: _Meter) -> Iterator[str]:
+            meter.cut = (yield from self._stream(prepared, limit, llm)) == "max_tokens"
+
+        return self._answer(question, conversation_id, generate, who, limit)
 
     def _answer(
         self,
@@ -391,8 +396,9 @@ class AnswerQuestion:
                       question=asked, findings=findings, usage=meter.usage())  # fmt: skip
         if release.released:
             text = "".join(release.released)
+            truncated = release.truncated or meter.cut
             answer = replace(base, text=text, citations=prepared.citations, grounded=True,
-                             prompt=prepared.template.ref, truncated=release.truncated)  # fmt: skip
+                             prompt=prepared.template.ref, truncated=truncated)  # fmt: skip
         elif release.blocked is not None:
             answer = replace(base, text=REFUSAL.format(reason=release.blocked.reason), blocked=True)
             yield TokenEvent(answer.text)
@@ -458,7 +464,10 @@ class AnswerQuestion:
             return ""
         if not corpus:
             return ""
-        embedder = (type(self._embedder).__name__, getattr(self._embedder, "model", ""))
+        models = [  # another embedder or reranker retrieves differently (and embeds differently)
+            (type(part).__name__, getattr(part, "model", ""))
+            for part in (self._embedder, self._reranker)
+        ]
         return fingerprint(
             [
                 self._collection,
@@ -472,7 +481,7 @@ class AnswerQuestion:
                 self._prompts.get(PLANNER_PROMPT),
                 self._guard.policy_version if self._guard else None,
                 [self._candidates, self._top_k, self._min_relevance, self._max_context],
-                [self._max_prompt, embedder],
+                [self._max_prompt, models],
             ]
         )
 
@@ -695,7 +704,9 @@ class AnswerQuestion:
                 self._sleep(self._backoff * 2 ** (attempt - 1))
         raise AssertionError("unreachable")
 
-    def _stream(self, prepared: _Prepared, max_tokens: int, llm: LLMProvider) -> Iterator[str]:
+    def _stream(
+        self, prepared: _Prepared, max_tokens: int, llm: LLMProvider
+    ) -> Generator[str, None, str | None]:
         """Stream the answer; a timeout before the first token is retried like any call."""
         for attempt in range(1, self._attempts + 1):
             chunks = llm.stream(
@@ -708,7 +719,8 @@ class AnswerQuestion:
                     raise
                 self._sleep(self._backoff * 2 ** (attempt - 1))
                 continue
-            if first is not None:
-                yield first
-                yield from chunks
-            return
+            if first is None:
+                return None
+            yield first
+            return (yield from cast("Generator[str, None, str | None]", chunks))
+        return None

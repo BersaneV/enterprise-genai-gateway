@@ -3,7 +3,7 @@ Prompt Management (PromptRegistry). The client is injected; tests use Stubber, n
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from typing import Any
 
 from botocore.exceptions import (
@@ -106,7 +106,8 @@ class BedrockConverse:
 
     def stream(
         self, messages: Sequence[Message], *, system: str, max_tokens: int, temperature: float = 0.0
-    ) -> Iterator[str]:
+    ) -> Generator[str, None, str | None]:
+        stop = None
         try:
             out = self._bedrock.converse_stream(
                 **self._request(messages, system, max_tokens, temperature)
@@ -117,8 +118,10 @@ class BedrockConverse:
                 for key, value in event.items():
                     if key.endswith("Exception"):  # in-stream error events
                         raise LLMError(f"{self.model}: {key}: {value.get('message', '')}")
+                stop = event.get("messageStop", {}).get("stopReason", stop)
         except (ClientError, BotoCoreError) as error:
             raise _llm_error(self.model, error) from error
+        return stop
 
 
 class BedrockReranker:

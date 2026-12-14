@@ -27,7 +27,7 @@ import re
 import threading
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from functools import partial
 from itertools import chain
 from pathlib import PurePosixPath
@@ -467,30 +467,41 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
     def batch(request: BatchRequest, who: Who) -> BatchOut:
         """Answer several questions in parallel. Each item is admitted like a request of its own
         (RBAC, rate limit, token quota) and gets its own status; the batch runs as many at once as
-        the concurrency limit leaves free."""
+        the concurrency limit leaves free, and admits the next item, in order, when one of them
+        can start. A `conversation_id` may appear in one item only."""
         if len(request.items) > max_batch_items:
             raise HTTPException(422, f"a batch takes at most {max_batch_items} items")
         workers = limit.take(len(request.items))
         try:
-            admitted: list[Admission | BatchItemOut] = []
-            for index, item in enumerate(request.items):  # in order: who gets the last of a quota
-                try:
-                    admitted.append(_admission(item, gateway, who))
-                except Exception as error:
-                    admitted.append(_item_failure(index, error))
 
-            def run(index: int) -> BatchItemOut:
-                admission = admitted[index]
-                if isinstance(admission, BatchItemOut):
-                    return admission
+            def run(index: int, admission: Admission) -> BatchItemOut:
                 try:
                     result = _answer(request.items[index], *admission)
                     return BatchItemOut(index=index, status=200, result=result)
                 except Exception as error:
                     return _item_failure(index, error)
 
-            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="batch") as parallel:
-                return BatchOut(items=list(parallel.map(run, range(len(admitted)))))
+            total = len(request.items)
+            done: dict[int, BatchItemOut] = {}
+            running: set[Future[BatchItemOut]] = set()
+            with ThreadPoolExecutor(max_workers=total, thread_name_prefix="batch") as parallel:
+                following = 0
+                while following < total or running:
+                    # Admit (in order: who gets the last of a quota) only what can start now: an
+                    # item waiting for a slot must not hold quota an earlier one will release.
+                    ready: list[tuple[int, Admission]] = []
+                    while following < total and len(running) + len(ready) < workers:
+                        try:
+                            item = request.items[following]
+                            ready.append((following, _admission(item, gateway, who)))
+                        except Exception as error:
+                            done[following] = _item_failure(following, error)
+                        following += 1
+                    running |= {parallel.submit(run, *admitted) for admitted in ready}
+                    if running:
+                        finished, running = wait(running, return_when=FIRST_COMPLETED)
+                        done |= {f.result().index: f.result() for f in finished}
+            return BatchOut(items=[done[index] for index in range(total)])
         finally:
             limit.give(workers)
 

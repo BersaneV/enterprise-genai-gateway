@@ -1033,15 +1033,15 @@ MUTATIONS = [
     Mutation(
         "5b: contractions count as negation",
         f"{SRC}/domain/cache.py",
-        '        found.add("not")',
-        "        pass",
+        'negations.add("not")',
+        "pass",
         f"{CACHING} -k identifiers",
     ),
     Mutation(
         "5b: negation words",
         f"{SRC}/domain/cache.py",
-        "t in _NEGATIONS or ",
-        "",
+        "if t in _NEGATIONS}",
+        "if False}",
         f"{CACHING} -k identifiers",
     ),
     Mutation(
@@ -1173,8 +1173,8 @@ MUTATIONS = [
     Mutation(
         "5b: server cap on the response",
         RAG,
-        "        limit = min(max_tokens, self._max_answer)\n\n        def generate",
-        "        limit = max_tokens\n\n        def generate",
+        "limit = min(max_tokens, self._max_answer)\n\n        def generate(prepared: _Prepared, meter: _Meter) -> Iterator[str]:\n            completion",
+        "limit = max_tokens\n\n        def generate(prepared: _Prepared, meter: _Meter) -> Iterator[str]:\n            completion",
         f"{TOKENS} -k server_caps",
     ),
     Mutation(
@@ -1215,8 +1215,8 @@ MUTATIONS = [
     Mutation(
         "5b: a batch runs no wider than its slots",
         APP,
-        'max_workers=workers, thread_name_prefix="batch"',
-        'max_workers=len(admitted), thread_name_prefix="batch"',
+        "len(running) + len(ready) < workers:",
+        "True:",
         f"{BATCH} -k no_more_at_once",
     ),
     Mutation(
@@ -1229,8 +1229,8 @@ MUTATIONS = [
     Mutation(
         "5b: batch items are admitted by the gateway",
         APP,
-        "admitted.append(_admission(item, gateway, who))",
-        "admitted.append(_admission(item, None, who))",
+        "ready.append((following, _admission(item, gateway, who)))",
+        "ready.append((following, _admission(item, None, who)))",
         f"{BATCH} -k rate_limit",
     ),
     Mutation(
@@ -1305,6 +1305,76 @@ MUTATIONS = [
         "{false && turn.truncated && (",
         "Cache",
         web=True,
+    ),
+    Mutation(
+        "5b: a provider stop at max_tokens is a cut answer",
+        RAG,
+        'meter.cut = completion.stop_reason == "max_tokens"',
+        "meter.cut = False",
+        f"{COST} -k stopped_by_the_provider",
+    ),
+    Mutation(
+        "5b: a streamed stop at max_tokens is a cut answer",
+        RAG,
+        '== "max_tokens"\n\n        return self._answer',
+        '== "never"\n\n        return self._answer',
+        f"{COST} -k stopped_by_the_provider",
+    ),
+    Mutation(
+        "5b: the gateway passes the stream's stop reason on",
+        f"{SRC}/application/gateway.py",
+        'stop = cast("str | None", end.value)',
+        "stop = None",
+        f"{COST} -k stopped_by_the_provider",
+    ),
+    Mutation(
+        "5b: the Ollama stream reports its stop reason",
+        f"{SRC}/infrastructure/local/ollama_chat.py",
+        'return "max_tokens" if data.get("done_reason") == "length" else None',
+        "return None",
+        f"{COST} -k adapters_report",
+    ),
+    Mutation(
+        "5b: the Bedrock stream reports its stop reason",
+        f"{SRC}/infrastructure/aws/bedrock.py",
+        'stop = event.get("messageStop", {}).get("stopReason", stop)',
+        "pass",
+        f"{COST} -k adapters_report",
+    ),
+    Mutation(
+        "5b: a batch admits only what can start",
+        APP,
+        "len(running) + len(ready) < workers:",
+        "True:",
+        f"{COST} -k only_what_can_start",
+    ),
+    Mutation(
+        "5b: one item per conversation in a batch",
+        f"{SRC}/presentation/api/schemas.py",
+        "if len(named) != len(set(named)):",
+        "if False:",
+        f"{COST} -k one_conversation",
+    ),
+    Mutation(
+        "5b: the embedding and reranking models are in the scope",
+        RAG,
+        "                [self._max_prompt, models],",
+        "                [self._max_prompt],",
+        f"{COST} -k another_embedding",
+    ),
+    Mutation(
+        "5b: numbers keep their order",
+        f"{SRC}/domain/cache.py",
+        "return (*numbers, *sorted(negations))",
+        "return (*sorted(numbers), *sorted(negations))",
+        f"{COST} -k signed_and_ordered",
+    ),
+    Mutation(
+        "5b: numbers keep their sign",
+        f"{SRC}/domain/cache.py",
+        "(?<![a-z0-9])-?[a-z0-9]+",
+        "(?<![a-z0-9])[a-z0-9]+",
+        f"{COST} -k signed_and_ordered",
     ),
 ]
 

@@ -15,7 +15,8 @@ from genai_platform.domain.guardrails import Finding
 
 # Words that flip the meaning of a question while barely moving its embedding.
 _NEGATIONS = frozenset({"not", "no", "never", "without", "except", "nor", "cannot"})
-_TERM = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*")
+# A hyphen that does not join two words is a minus sign: "-5" is not "5", "AC-7" stays one term.
+_TERM = re.compile(r"(?<![a-z0-9])-?[a-z0-9]+(?:[-.][a-z0-9]+)*")
 
 
 @dataclass(frozen=True)
@@ -39,13 +40,16 @@ def question_key(question: str) -> str:
 
 
 def guard_terms(question: str) -> tuple[str, ...]:
-    """What a semantic match must share exactly: "AC-7" is not "AC-2", "30 days" is not "90 days"
-    and "not allowed" is not "allowed", however close their embeddings are."""
-    text = question.casefold().replace(chr(0x2019), "'")  # a typographic apostrophe
-    found = {t for t in _TERM.findall(text) if t in _NEGATIONS or any(c.isdigit() for c in t)}
+    """What a semantic match must share exactly, however close the embeddings are: identifiers and
+    numbers, signed and in the order they appear ("from 30 to 90" is not "from 90 to 30"), and
+    negations."""
+    text = question.casefold().replace(chr(0x2019), "'").replace(chr(0x2212), "-")
+    terms = _TERM.findall(text)
+    numbers = [t for t in terms if any(c.isdigit() for c in t)]
+    negations = {t for t in terms if t in _NEGATIONS}
     if "n't" in text:
-        found.add("not")
-    return tuple(sorted(found))
+        negations.add("not")
+    return (*numbers, *sorted(negations))
 
 
 def _plain(value: object) -> object:

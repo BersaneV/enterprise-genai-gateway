@@ -88,17 +88,15 @@ class OllamaEmbedder:
         batch_size: int = 32,
         dimensions: int = 1024,
     ) -> None:
-        self._url, self._model, self._batch = base_url, model, batch_size
+        self._url, self.model, self._batch = base_url, model, batch_size
         self.dimensions = dimensions
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         vectors: list[list[float]] = []
         for start in range(0, len(texts), self._batch):
             batch = list(texts[start : start + self._batch])
-            out = post(self._url, "/api/embed", {"model": self._model, "input": batch})[
-                "embeddings"
-            ]
+            out = post(self._url, "/api/embed", {"model": self.model, "input": batch})["embeddings"]
             if len(out) != len(batch) or any(len(v) != self.dimensions for v in out):
-                raise ValueError(f"{self._model} returned unexpected embedding shapes")
+                raise ValueError(f"{self.model} returned unexpected embedding shapes")
             vectors += [_unit([float(x) for x in v]) for v in out]
         return vectors

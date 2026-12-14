@@ -7,11 +7,11 @@ meters tokens and latency. Every rule reads the catalog in force at the moment o
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 from genai_platform.application.ports import (
     AccessDeniedError,
@@ -339,9 +339,9 @@ class ModelGateway:
         system: str,
         max_tokens: int,
         temperature: float,
-    ) -> Iterator[str]:
+    ) -> Generator[str, None, str | None]:
         """Fall back until the first chunk arrives; after that the words are out and a failure is
-        reported, not hidden behind another model."""
+        reported, not hidden behind another model. Returns what the provider's stream returned."""
         started: dict[str, float] = {}
 
         def attempt(
@@ -366,13 +366,18 @@ class ModelGateway:
         chunks, first = self._walk(call, attempt)
         model = call.model
         breaker = self._breaker(model, call.catalog.resilience)
-        produced, failed = 0, False
+        produced, failed, stop = 0, False, None
         sent = prompt_tokens(system, messages)
         try:
             if first is not None:
                 produced += len(first)
                 yield first
-            for chunk in chunks:
+            while True:
+                try:
+                    chunk = next(chunks)
+                except StopIteration as end:
+                    stop = cast("str | None", end.value)
+                    break
                 produced += len(chunk)
                 yield chunk
         except Exception as error:
@@ -398,6 +403,7 @@ class ModelGateway:
                     output_tokens=out_tokens,
                 )
             self._settle(call, sent + out_tokens)
+        return stop
 
 
 def _roles(principal: Principal) -> str:

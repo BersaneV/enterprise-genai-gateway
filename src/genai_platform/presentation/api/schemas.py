@@ -218,6 +218,15 @@ class BatchRequest(BaseModel):
 
     items: list[AskRequest] = Field(min_length=1, max_length=100)
 
+    @field_validator("items")
+    @classmethod
+    def _one_item_per_conversation(cls, items: list[AskRequest]) -> list[AskRequest]:
+        """Items run in parallel: two turns of one conversation would not see each other."""
+        named = [i.conversation_id for i in items if i.conversation_id is not None]
+        if len(named) != len(set(named)):
+            raise ValueError("a batch takes at most one item per conversation_id")
+        return items
+
 
 class BatchItemOut(BaseModel):
     index: int

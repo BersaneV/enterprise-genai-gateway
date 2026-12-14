@@ -293,7 +293,7 @@
           "answers"
         ],
         "summary": "Batch",
-        "description": "Answer several questions in parallel. Each item is admitted like a request of its own\n(RBAC, rate limit, token quota) and gets its own status; the batch runs as many at once as\nthe concurrency limit leaves free.",
+        "description": "Answer several questions in parallel. Each item is admitted like a request of its own\n(RBAC, rate limit, token quota) and gets its own status; the batch runs as many at once as\nthe concurrency limit leaves free, and admits the next item, in order, when one of them\ncan start. A `conversation_id` may appear in one item only.",
         "operationId": "batch_v1_answer_batches_post",
         "requestBody": {
           "content": {
