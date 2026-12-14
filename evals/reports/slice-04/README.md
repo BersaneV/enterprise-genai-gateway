@@ -11,6 +11,9 @@ Every file here is produced by committed code; the commands reproduce them.
 
 ## Real-model result
 
+Recalculate mean, median and nearest-rank p95 from the six stored runs with `python3 evals/reports/slice-04/summarize.py` from the repository root. For three observations per path p95 equals the maximum. Durations describe the entire scripted workflow, including the decision step.
+
+
 Agents on `qwen3.5:4b` (supervisor, researcher, analyst, writer); the compliance verdict is a vote of
 `qwen3.5:4b`, `gpt-oss:20b` and `granite4:3b`. Date 2026-12-09, 3 attempts per path:
 
