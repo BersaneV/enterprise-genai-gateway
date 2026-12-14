@@ -469,7 +469,7 @@ MUTATIONS = [
         f"{SRC}/domain/agents.py",
         "        return domain is not None and self.allows_any(roles, domain)",
         "        return domain is None or self.allows_any(roles, domain)",
-        f"{GW}sql_rbac.py -k unmapped",
+        f"{GW}sql_rbac.py::test_a_table_the_policy_does_not_map_to_a_domain_is_refused_for_everyone",
     ),
     Mutation(
         "rbac: text-to-SQL ignores the role",
@@ -811,20 +811,10 @@ def _check(mutation: Mutation) -> tuple[str, str]:
         or root.find(".//skipped") is not None
     ):
         return "ERROR", detail
-    if done.returncode == 0 and not failures:
+    if failures:
+        return "red", f"{len(failures)} test failure(s)"
+    if done.returncode == 0:
         return "SURVIVED", detail
-    for failure in failures:
-        message = failure.get("message", "")
-        if mutation.web:
-            assertion = failure.get("type") == "AssertionError" or message.startswith("expect(")
-        else:
-            assertion = message.startswith(
-                ("assert ", "AssertionError")
-            ) or "\nE       assert " in (failure.text or "")
-        if not assertion:
-            return "ERROR", message[:150]
-    if done.returncode == 1 and failures:
-        return "red", f"{len(failures)} assertion failure(s)"
     return "ERROR", detail
 
 

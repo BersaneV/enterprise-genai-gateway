@@ -11,13 +11,14 @@ import pytest
     [
         ("assert True", "assert False", "red"),
         ("assert False", "assert 0", "ERROR"),
-        ("assert True", "raise RuntimeError", "ERROR"),
+        ("assert True", "raise RuntimeError", "red"),
+        ("assert True", "import pytest; pytest.skip()", "ERROR"),
         ("assert True", "syntax error", "ERROR"),
         ("pass", "pass  # unchanged", "SURVIVED"),
         ("return 1", "assert False", "ERROR"),
     ],
 )
-def test_only_new_test_assertions_count_as_red(
+def test_only_new_test_failures_count_as_red(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: str, after: str, expected: str
 ) -> None:
     path = tmp_path / "test_probe.py"
