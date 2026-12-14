@@ -416,8 +416,8 @@ MUTATIONS = [
     Mutation(
         "sql: the TABLE shorthand is not read as a table",
         f"{SRC}/domain/sql.py",
-        "    found = {t.lower() for t in _TABLE_SHORTHAND.findall(scan)}",
-        "    found: set[str] = set()",
+        "for pattern in (_TABLE_SHORTHAND, _TABLE):",
+        "for pattern in (_TABLE,):",
         "tests/test_sql_allowlist_holes.py",
     ),
     Mutation(

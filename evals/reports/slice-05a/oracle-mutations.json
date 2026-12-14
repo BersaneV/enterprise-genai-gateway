@@ -2,6 +2,116 @@
   "date": "2026-12-14",
   "results": [
     {
+      "name": "r4: review ownership",
+      "file": "src/genai_platform/application/reviews.py",
+      "old": "bool(who.roles) and who.subject == review.requester",
+      "new": "bool(who.roles)",
+      "tests": "tests/test_gateway_round4.py -k review_permissions",
+      "web": false,
+      "result": "red",
+      "detail": "1 test failure(s)"
+    },
+    {
+      "name": "r4: approval filter",
+      "file": "src/genai_platform/application/reviews.py",
+      "old": "if self._allowed(r, who)",
+      "new": "if True",
+      "tests": "tests/test_gateway_round4.py -k review_permissions",
+      "web": false,
+      "result": "red",
+      "detail": "3 test failure(s)"
+    },
+    {
+      "name": "r4: approval claim",
+      "file": "src/genai_platform/application/reviews.py",
+      "old": "self._authorize(review, who)\n                    if approval.status",
+      "new": "if approval.status",
+      "tests": "tests/test_gateway_round4.py -k review_permissions",
+      "web": false,
+      "result": "red",
+      "detail": "3 test failure(s)"
+    },
+    {
+      "name": "r4: cte visibility",
+      "file": "src/genai_platform/domain/sql.py",
+      "old": "ref.start() < visible.get(name, len(scan))",
+      "new": "name.split(\".\")[-1] not in visible",
+      "tests": "tests/test_gateway_round4.py -k cte",
+      "web": false,
+      "result": "red",
+      "detail": "5 test failure(s)"
+    },
+    {
+      "name": "r4: local tags",
+      "file": "src/genai_platform/infrastructure/local/catalog.py",
+      "old": "except Exception as error:",
+      "new": "except yaml.YAMLError as error:",
+      "tests": "tests/test_gateway_round4.py -k tags",
+      "web": false,
+      "result": "red",
+      "detail": "4 test failure(s)"
+    },
+    {
+      "name": "r4: remote tags",
+      "file": "src/genai_platform/infrastructure/aws/appconfig.py",
+      "old": "except Exception as error:",
+      "new": "except yaml.YAMLError as error:",
+      "tests": "tests/test_gateway_round4.py -k tags",
+      "web": false,
+      "result": "red",
+      "detail": "4 test failure(s)"
+    },
+    {
+      "name": "r4: window bound",
+      "file": "src/genai_platform/domain/models.py",
+      "old": "window > MAX_WINDOW_SECONDS",
+      "new": "False",
+      "tests": "tests/test_gateway_round4.py -k bounds",
+      "web": false,
+      "result": "red",
+      "detail": "1 test failure(s)"
+    },
+    {
+      "name": "r4: backoff bound",
+      "file": "src/genai_platform/domain/models.py",
+      "old": "> MAX_WAIT_MS",
+      "new": "< 0",
+      "tests": "tests/test_gateway_round4.py -k bounds",
+      "web": false,
+      "result": "red",
+      "detail": "1 test failure(s)"
+    },
+    {
+      "name": "r4: poll recovery",
+      "file": "src/genai_platform/infrastructure/aws/appconfig.py",
+      "old": "token, self._token = self._token, None",
+      "new": "token = self._token",
+      "tests": "tests/test_gateway_round4.py -k poll",
+      "web": false,
+      "result": "red",
+      "detail": "1 test failure(s)"
+    },
+    {
+      "name": "r4: web load",
+      "file": "tools/mutation_proof.py",
+      "old": "if mutation.web and any(",
+      "new": "if False and any(",
+      "tests": "tests/test_mutation_proof.py -k web_runner",
+      "web": false,
+      "result": "red",
+      "detail": "2 test failure(s)"
+    },
+    {
+      "name": "r4: demo login",
+      "file": "src/genai_platform/presentation/cli/security.py",
+      "old": "client.headers[\"Authorization\"]",
+      "new": "client.headers[\"Ignored\"]",
+      "tests": "tests/test_gateway_round4.py -k security_demo",
+      "web": false,
+      "result": "red",
+      "detail": "1 test failure(s)"
+    },
+    {
       "name": "sql: function allowlist off",
       "file": "src/genai_platform/domain/sql.py",
       "old": "if name not in _NOT_CALLS and name not in SAFE_FUNCTIONS:",
@@ -404,8 +514,8 @@
     {
       "name": "sql: the TABLE shorthand is not read as a table",
       "file": "src/genai_platform/domain/sql.py",
-      "old": "    found = {t.lower() for t in _TABLE_SHORTHAND.findall(scan)}",
-      "new": "    found: set[str] = set()",
+      "old": "for pattern in (_TABLE_SHORTHAND, _TABLE):",
+      "new": "for pattern in (_TABLE,):",
       "tests": "tests/test_sql_allowlist_holes.py",
       "web": false,
       "result": "red",
@@ -764,12 +874,22 @@
     {
       "name": "web: the model used is not shown",
       "file": "apps/web/src/components/Turn.tsx",
-      "old": "{turn.status === 'done' && <ModelLine model={turn.model} route={turn.route} />}",
-      "new": "{false && <ModelLine model={turn.model} route={turn.route} />}",
+      "old": "<ModelLine model={turn.model} route={turn.route} />",
+      "new": "null",
       "tests": "Gateway",
       "web": true,
       "result": "red",
       "detail": "4 test failure(s)"
+    },
+    {
+      "name": "r4: web attributes fixed replies to a model",
+      "file": "apps/web/src/components/Turn.tsx",
+      "old": "!turn.blocked && !turn.clarification && turn.grounded && ",
+      "new": "",
+      "tests": "Gateway",
+      "web": true,
+      "result": "red",
+      "detail": "3 test failure(s)"
     },
     {
       "name": "web: no sign-in retry after the first 401",
