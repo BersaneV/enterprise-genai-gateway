@@ -52,16 +52,6 @@
       "detail": "4 test failure(s)"
     },
     {
-      "name": "r4: remote tags",
-      "file": "src/genai_platform/infrastructure/aws/appconfig.py",
-      "old": "except Exception as error:",
-      "new": "except yaml.YAMLError as error:",
-      "tests": "tests/test_gateway_round4.py -k tags",
-      "web": false,
-      "result": "red",
-      "detail": "4 test failure(s)"
-    },
-    {
       "name": "r4: window bound",
       "file": "src/genai_platform/domain/models.py",
       "old": "window > MAX_WINDOW_SECONDS",
@@ -512,6 +502,46 @@
       "detail": "2 test failure(s)"
     },
     {
+      "name": "sql: a table of another schema is read as the allowed one",
+      "file": "src/genai_platform/domain/sql.py",
+      "old": "found.add(name.removeprefix(\"public.\"))",
+      "new": "found.add(name.split(\".\")[-1])",
+      "tests": "tests/test_gateway_round5.py",
+      "web": false,
+      "result": "red",
+      "detail": "1 test failure(s)"
+    },
+    {
+      "name": "sql: non-ascii accepted outside literals",
+      "file": "src/genai_platform/domain/sql.py",
+      "old": "not scan.isascii() or ",
+      "new": "",
+      "tests": "tests/test_gateway_round5.py",
+      "web": false,
+      "result": "red",
+      "detail": "2 test failure(s)"
+    },
+    {
+      "name": "sql: backslash accepted inside a literal",
+      "file": "src/genai_platform/domain/sql.py",
+      "old": "if \"\\\\\" in statement or any(",
+      "new": "if any(",
+      "tests": "tests/test_gateway_round5.py",
+      "web": false,
+      "result": "red",
+      "detail": "1 test failure(s)"
+    },
+    {
+      "name": "catalog: a failed AppConfig body read keeps the consumed session",
+      "file": "src/genai_platform/infrastructure/aws/appconfig.py",
+      "old": "body = out[\"Configuration\"].read()",
+      "new": "self._token = \"next\"; body = out[\"Configuration\"].read()",
+      "tests": "tests/test_gateway_round5.py",
+      "web": false,
+      "result": "red",
+      "detail": "1 test failure(s)"
+    },
+    {
       "name": "sql: the TABLE shorthand is not read as a table",
       "file": "src/genai_platform/domain/sql.py",
       "old": "for pattern in (_TABLE_SHORTHAND, _TABLE):",
@@ -784,8 +814,8 @@
     {
       "name": "catalog: AppConfig failures drop the last good catalog",
       "file": "src/genai_platform/infrastructure/aws/appconfig.py",
-      "old": "                except (ClientError, BotoCoreError, CatalogError) as error:",
-      "new": "                except ClientError as error:",
+      "old": "                except Exception as error:  # any failure keeps the last valid catalog",
+      "new": "                except CatalogError as error:",
       "tests": "tests/test_gateway_aws_adapters.py -k 'appconfig or invalid_version'",
       "web": false,
       "result": "red",
