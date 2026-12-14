@@ -190,7 +190,12 @@ def check_select(sql: str, allowed_tables: Collection[str]) -> str:
         raise UnsafeSqlError("only one statement is allowed")
     if "--" in scan or "/*" in scan:
         raise UnsafeSqlError("comments are not allowed")
-    if any(ch in scan for ch in '"$\\'):
+    # The guard must read the text the way Postgres does. Outside string literals, Python's `\s` and
+    # case folding disagree with it (U+00A0, U+212A, \x1c), and a backslash (E'...') moves where a
+    # literal ends: refuse instead of guessing.
+    if not scan.isascii() or any(ch < " " and ch not in "\t\n\r" for ch in scan):
+        raise UnsafeSqlError("only printable ASCII is allowed outside string literals")
+    if "\\" in statement or any(ch in scan for ch in '"$'):
         raise UnsafeSqlError("quoted identifiers, dollar quoting and backslashes are not allowed")
     if not re.match(r"(select|with)\b", statement, re.IGNORECASE):
         raise UnsafeSqlError("only SELECT queries are allowed")

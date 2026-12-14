@@ -414,6 +414,27 @@ MUTATIONS = [
         "tests/test_sql_allowlist_holes.py",
     ),
     Mutation(
+        "sql: non-ascii accepted outside literals",
+        f"{SRC}/domain/sql.py",
+        "not scan.isascii() or ",
+        "",
+        "tests/test_gateway_round5.py",
+    ),
+    Mutation(
+        "sql: backslash accepted inside a literal",
+        f"{SRC}/domain/sql.py",
+        'if "\\\\" in statement or any(',
+        "if any(",
+        "tests/test_gateway_round5.py",
+    ),
+    Mutation(
+        "catalog: a failed AppConfig body read keeps the consumed session",
+        f"{SRC}/infrastructure/aws/appconfig.py",
+        'body = out["Configuration"].read()',
+        'self._token = "next"; body = out["Configuration"].read()',
+        "tests/test_gateway_round5.py",
+    ),
+    Mutation(
         "sql: the TABLE shorthand is not read as a table",
         f"{SRC}/domain/sql.py",
         "for pattern in (_TABLE_SHORTHAND, _TABLE):",

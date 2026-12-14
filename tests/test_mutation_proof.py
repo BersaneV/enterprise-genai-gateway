@@ -57,6 +57,10 @@ def test_missing_runner_is_a_command_error(tmp_path: Path, monkeypatch: pytest.M
         ("import { test, expect } from 'vitest'; test('probe', () => expect(1).toBe(2))", "red"),
     ],
 )
+@pytest.mark.skipif(
+    not (proof.ROOT / "apps/web/node_modules/.bin/vitest").exists(),
+    reason="needs the front-end dependencies (npm ci in apps/web)",
+)
 def test_web_runner(source: str, expected: str) -> None:
     with TemporaryDirectory(dir=proof.ROOT / "apps/web/src") as directory:
         path = Path(directory) / "probe.test.ts"

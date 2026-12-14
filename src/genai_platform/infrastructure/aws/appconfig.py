@@ -15,7 +15,6 @@ from collections.abc import Callable
 from typing import Any
 
 import yaml
-from botocore.exceptions import BotoCoreError, ClientError
 
 from genai_platform.domain.models import Catalog, CatalogError, parse_catalog
 
@@ -53,17 +52,19 @@ class AppConfigCatalog:
             self._token = session["InitialConfigurationToken"]
         token, self._token = self._token, None  # each poll consumes its token, even on failure
         out = self._appconfig.get_latest_configuration(ConfigurationToken=token)
+        body = out["Configuration"].read()
+        # Only now: a body that could not be read must be asked again from a new session.
         self._token = out["NextPollConfigurationToken"]
         self._next_poll = self._clock() + int(out.get("NextPollIntervalInSeconds", self._poll))
-        body = out["Configuration"].read()
         if body:  # empty: no new version since the last poll
             try:
-                data = yaml.safe_load(body)
-            except Exception as error:  # PyYAML tag constructors can raise arbitrary errors
+                self._catalog = parse_catalog(yaml.safe_load(body))
+            except CatalogError:
+                raise
+            except Exception as error:  # PyYAML and str(huge int) raise arbitrary errors
                 raise CatalogError(
                     f"AppConfig profile is not valid YAML or JSON: {error}"
                 ) from error
-            self._catalog = parse_catalog(data)
             log.info("model catalog from AppConfig: version %s", self._catalog.version)
         elif self._catalog is None:
             raise CatalogError("AppConfig returned no configuration for the first poll")
@@ -75,7 +76,7 @@ class AppConfigCatalog:
             if self._clock() >= self._next_poll:
                 try:
                     self._fetch()
-                except (ClientError, BotoCoreError, CatalogError) as error:
+                except Exception as error:  # any failure keeps the last valid catalog
                     self._next_poll = self._clock() + self._poll
                     if self._catalog is None:
                         raise CatalogError(f"no model catalog could be loaded: {error}") from error
