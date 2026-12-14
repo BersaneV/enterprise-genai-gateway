@@ -7,8 +7,10 @@ everything the **AWS Certified Generative AI Developer – Professional (AIP-C01
 Amazon Bedrock and managed AWS services (`ENV=aws`). The AWS side is infrastructure as code, synthesized and
 security-checked in CI, never left running.
 
-> Status: **slice 5a of 10** (gateway: auth, RBAC, quotas, routing, resilience); slices 1 to 4 are merged. Features land slice by slice; [`docs/coverage.md`](docs/coverage.md)
-> shows which of the guide's 98 skills are done and where the evidence is.
+> **Project status** — Slices 1 to 4 and slice 5a are in: document retrieval, multi-agent reviews, two MCP servers and the model
+> gateway (auth, RBAC, quotas, routing, resilience). See the [coverage map](docs/coverage.md) for implementation and test evidence.
+>
+> **Model routing (slice 5a)** — The [router](src/genai_platform/application/routing.py) selects eligible models using latency, error rate or cost. Review the [metrics implementation](src/genai_platform/infrastructure/local/metrics.py) and [routing tests](tests/test_gateway_units.py).
 
 ## Quick start
 
