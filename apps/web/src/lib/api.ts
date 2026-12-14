@@ -43,6 +43,20 @@ export interface RouteInfo {
   fallbacks: string[]
 }
 
+/** Tokens of one request; all zero when no language model was called. */
+export interface Usage {
+  estimated_prompt_tokens: number
+  input_tokens: number
+  output_tokens: number
+}
+
+/** How an answer was served from the cache; `model` wrote it for an earlier request. */
+export interface CacheInfo {
+  kind: 'exact' | 'semantic'
+  similarity: number
+  model: string
+}
+
 export interface AnswerBody {
   answer_id: string
   question: string
@@ -59,6 +73,9 @@ export interface AnswerBody {
   conversation_id: string
   model: string
   route: RouteInfo | null
+  cache: CacheInfo | null
+  usage: Usage
+  truncated: boolean
 }
 
 export interface DocumentStatus {
@@ -181,6 +198,7 @@ export interface Lineage {
   prompt: string
   model: string
   policy: string
+  cached: boolean
   links: LineageLink[]
   findings: Finding[]
 }

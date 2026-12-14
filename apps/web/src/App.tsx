@@ -101,6 +101,7 @@ export default function App() {
         id, question: text, text: '', status: 'searching', plan: null, citations: [], confidence: 0,
         label: 'low', grounded: true, clarification: false, prompt: '', error: null,
         errorStatus: null, model: '', route: null, answerId: null, sentAs: null, blocked: false, findings: [],
+        cache: null, usage: null, truncated: false,
       },
     ])
     try {
@@ -115,7 +116,8 @@ export default function App() {
             label: a.confidence_label, grounded: a.grounded, clarification: a.clarification,
             prompt: a.prompt, plan: a.plan, status: 'done', model: a.model ?? '', route: a.route ?? null,
             answerId: a.answer_id ?? null,
-            sentAs: a.question ?? null, blocked: a.blocked ?? false, findings: a.findings ?? [] }))
+            sentAs: a.question ?? null, blocked: a.blocked ?? false, findings: a.findings ?? [],
+            cache: a.cache ?? null, usage: a.usage ?? null, truncated: a.truncated ?? false }))
         },
       })
     } catch (error) {
