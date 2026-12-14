@@ -23,6 +23,9 @@ export default defineConfig({
       url: `http://127.0.0.1:${API_PORT}/healthz`,
       env: {
         ENV: 'local', // the development secrets exist only when ENV is explicitly local
+        // the journeys assert a live answer, not one an earlier run left behind
+        ANSWER_CACHE: process.env.ANSWER_CACHE ?? 'off',
+        CACHE_NAMESPACE: `e2e-${Date.now()}:`,
         ANSWER_COLLECTION: process.env.E2E_COLLECTION ?? 'e2e-slice-02',
         DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql://genai:local-dev-only@127.0.0.1:5432/genai',
       },

@@ -66,6 +66,26 @@ class QueryPlan:
         return list(seen)
 
 
+class PromptTooLargeError(ValueError):
+    """The instructions and the question alone do not fit in the configured prompt limit."""
+
+
+@dataclass(frozen=True)
+class Usage:
+    """Tokens of one request. All zero when no language model was called (a cache hit)."""
+
+    estimated_prompt_tokens: int = 0  # of the answer prompt, before the call
+    input_tokens: int = 0  # every model call of the request: reported, or estimated for a stream
+    output_tokens: int = 0
+
+
+@dataclass(frozen=True)
+class CacheHit:
+    kind: str  # "exact" or "semantic"
+    similarity: float  # cosine; 1.0 for the same question
+    model: str  # the model that wrote the answer, for an earlier request
+
+
 @dataclass(frozen=True)
 class Answer:
     text: str
@@ -79,6 +99,9 @@ class Answer:
     question: str = ""  # the question as sent to the model (PII masked)
     blocked: bool = False  # stopped by a guardrail; `text` says why
     findings: tuple[Finding, ...] = ()
+    usage: Usage = Usage()
+    cache: CacheHit | None = None  # set when the answer was served from the cache
+    truncated: bool = False  # cut at the response size limit
 
 
 @dataclass(frozen=True)
@@ -140,10 +163,33 @@ def estimate_tokens(text: str) -> int:
     return math.ceil(len(text) / 4)
 
 
+def prompt_tokens(system: str, messages: Sequence[Message]) -> int:
+    """Estimate of what one model call sends."""
+    return estimate_tokens(system) + sum(estimate_tokens(m.content) for m in messages)
+
+
+def fit_history(history: Sequence[Message], budget: int) -> list[Message]:
+    """Drop the oldest turns (question and reply) until the rest fits the budget."""
+    kept = list(history)
+    while kept and sum(estimate_tokens(m.content) for m in kept) > budget:
+        kept = kept[2:]
+    return kept
+
+
+def cut_text(text: str, max_chars: int) -> str:
+    """`text` within `max_chars`, cut at a word boundary when there is one."""
+    if len(text) <= max_chars:
+        return text
+    head = text[:max_chars]
+    words = head.rsplit(None, 1)
+    return words[0] if len(words) > 1 else head
+
+
 def numbered_context(citations: Sequence[Citation], max_tokens: int) -> str:
     """[n] source + passage (with its parent context when there is one), within a token budget.
 
-    Lower-ranked passages are dropped first; the best one is always kept.
+    Lower-ranked passages are dropped first. The best one is always sent: without its wide context
+    when that does not fit, and cut short when even the passage itself does not.
     """
     blocks: list[str] = []
     parents: set[str] = set()
@@ -152,10 +198,12 @@ def numbered_context(citations: Sequence[Citation], max_tokens: int) -> str:
         # Sibling leaves share a parent: send the wide context once, then only the leaf.
         wide = c.parent_text if c.parent_text and c.parent_text not in parents else None
         parents.add(c.parent_text or "")
-        block = f"[{c.number}] {c.doc_id}\n{wide or c.text}"
-        cost = estimate_tokens(block)
-        if blocks and used + cost > max_tokens:
+        head = ("\n\n" if blocks else "") + f"[{c.number}] {c.doc_id}\n"
+        block = head + (wide or c.text)
+        if used + estimate_tokens(block) > max_tokens:
+            if not blocks:  # the best passage fills the budget by itself
+                blocks.append(cut_text(head + c.text, max_tokens * 4))
             break
         blocks.append(block)
-        used += cost
-    return "\n\n".join(blocks)
+        used += estimate_tokens(block)
+    return "".join(blocks)

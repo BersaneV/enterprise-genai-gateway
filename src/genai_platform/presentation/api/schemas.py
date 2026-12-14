@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -146,6 +147,20 @@ class RouteOut(BaseModel):
                    fallbacks=list(r.fallbacks))  # fmt: skip
 
 
+class UsageOut(BaseModel):
+    """Tokens of this request; all zero when no language model was called (a cache hit)."""
+
+    estimated_prompt_tokens: int = Field(description="Answer prompt, estimated before the call.")
+    input_tokens: int = Field(description="Every model call: reported, or estimated for a stream.")
+    output_tokens: int
+
+
+class CacheOut(BaseModel):
+    kind: Literal["exact", "semantic"]
+    similarity: float = Field(description="Cosine similarity; 1.0 for the same question.")
+    model: str = Field(description="The model that wrote the answer, for an earlier request.")
+
+
 class AnswerOut(BaseModel):
     answer_id: str = Field(description="Key of the audit record; GET .../{answer_id}/lineage.")
     question: str = Field(description="The question as sent to the model, PII masked.")
@@ -160,10 +175,17 @@ class AnswerOut(BaseModel):
     plan: PlanOut = Field(description="How the question was rewritten, expanded and decomposed.")
     prompt: str = Field(description="Governed prompt template used, name@version.")
     conversation_id: str
-    model: str = Field(description="The model that answered (after any fallback).")
-    route: RouteOut | None = Field(
-        default=None, description="How the gateway chose the model; absent without a gateway."
+    model: str = Field(
+        description="The model that answered (after any fallback); on a cache hit, the model that"
+        " wrote the stored answer: no model ran for this request."
     )
+    route: RouteOut | None = Field(
+        default=None,
+        description="How the gateway chose the model; absent without a gateway or on a cache hit.",
+    )
+    cache: CacheOut | None = Field(default=None, description="Set when served from the cache.")
+    usage: UsageOut
+    truncated: bool = Field(description="The answer was cut at the response size limit.")
 
     @classmethod
     def of(
@@ -183,9 +205,39 @@ class AnswerOut(BaseModel):
             plan=PlanOut.of(a.plan),
             prompt=a.prompt,
             conversation_id=conversation_id,
-            model=model,
-            route=RouteOut.of(route) if route else None,
+            model=a.cache.model if a.cache else model,
+            route=RouteOut.of(route) if route and not a.cache else None,
+            cache=CacheOut(**asdict(a.cache)) if a.cache else None,
+            usage=UsageOut(**asdict(a.usage)),
+            truncated=a.truncated,
         )
+
+
+class BatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AskRequest] = Field(min_length=1, max_length=100)
+
+    @field_validator("items")
+    @classmethod
+    def _one_item_per_conversation(cls, items: list[AskRequest]) -> list[AskRequest]:
+        """Items run in parallel: two turns of one conversation would not see each other."""
+        named = [i.conversation_id for i in items if i.conversation_id is not None]
+        if len(named) != len(set(named)):
+            raise ValueError("a batch takes at most one item per conversation_id")
+        return items
+
+
+class BatchItemOut(BaseModel):
+    index: int
+    status: int = Field(description="The HTTP status the item would have had on its own.")
+    result: AnswerOut | None = None
+    error: str | None = None
+    retry_after: int | None = Field(default=None, description="Seconds, for a 429.")
+
+
+class BatchOut(BaseModel):
+    items: list[BatchItemOut]
 
 
 class JobOut(BaseModel):
@@ -234,6 +286,7 @@ class LineageOut(BaseModel):
     policy: str
     grounded: bool
     blocked: bool
+    cached: bool = Field(description="Served from the cache: no model ran for this answer.")
     links: list[LineageLinkOut]
     findings: list[FindingOut]
     events: list[AuditEventOut]
@@ -253,6 +306,7 @@ class LineageOut(BaseModel):
             policy=str(d.get("policy", "")),
             grounded=bool(d.get("grounded")),
             blocked=bool(d.get("blocked")),
+            cached=bool(d.get("cache")),
             links=[LineageLinkOut(**link) for link in d.get("links", [])],
             findings=[FindingOut(**f) for f in d.get("findings", [])],
             events=[AuditEventOut(kind=e.kind, reason=e.reason, at=e.at) for e in events],

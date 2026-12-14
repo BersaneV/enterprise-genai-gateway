@@ -1,5 +1,5 @@
 import { Badge } from '@/components/ui/badge'
-import type { Citation, ConfidenceLabel, Finding, Plan, RouteInfo } from '@/lib/api'
+import type { CacheInfo, Citation, ConfidenceLabel, Finding, Plan, RouteInfo, Usage } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export interface TurnState {
@@ -22,6 +22,9 @@ export interface TurnState {
   sentAs: string | null // the question as the model received it (PII masked)
   blocked: boolean
   findings: Finding[]
+  cache: CacheInfo | null // set when the answer was served from the cache
+  usage: Usage | null
+  truncated: boolean
 }
 
 const KIND: Record<string, string> = {
@@ -84,8 +87,23 @@ function AnswerText({ turn, onOpen }: { turn: TurnState; onOpen: (c: Citation) =
   )
 }
 
+/** An earlier answer served again: nothing was generated now, and the line says so. */
+function CacheLine({ cache }: { cache: CacheInfo }) {
+  const match =
+    cache.kind === 'exact' ? 'same question' : `similar question (similarity ${cache.similarity.toFixed(2)})`
+  return (
+    <p className="text-xs text-muted-foreground" aria-label="Served from cache">
+      <span className="font-medium text-foreground/80">From cache </span>
+      <span>
+        · {match} · no language model was called · originally written by{' '}
+        <span className="font-mono">{cache.model}</span>
+      </span>
+    </p>
+  )
+}
+
 /** Which model answered and why the gateway chose it; a fallback names the model that failed. */
-function ModelLine({ model, route }: { model: string; route: RouteInfo | null }) {
+function ModelLine({ model, route, usage }: { model: string; route: RouteInfo | null; usage: Usage | null }) {
   if (!model) return null
   const fell = route && model !== route.selected && route.fallbacks.length > 0
   return (
@@ -94,6 +112,7 @@ function ModelLine({ model, route }: { model: string; route: RouteInfo | null })
       <span className="font-mono">{model}</span>
       {route && <span> · {route.reason}</span>}
       {fell && <span> · fell back from {route.selected}</span>}
+      {usage && <span> · {usage.input_tokens} in / {usage.output_tokens} out tokens</span>}
     </p>
   )
 }
@@ -192,7 +211,7 @@ export function Turn({
           <span className="font-mono text-xs">{turn.sentAs}</span>
         </p>
       )}
-      {turn.plan && !turn.clarification && !turn.blocked && <Reasoning plan={turn.plan} />}
+      {turn.plan && !turn.clarification && !turn.blocked && !turn.cache && <Reasoning plan={turn.plan} />}
       {turn.text && <AnswerText turn={turn} onOpen={onOpen} />}
       {turn.status === 'error' && <Problem turn={turn} />}
       {turn.status === 'done' && (
@@ -224,9 +243,15 @@ export function Turn({
           )}
         </div>
       )}
-      {turn.status === 'done' && !turn.blocked && !turn.clarification && turn.grounded && (
-        <ModelLine model={turn.model} route={turn.route} />
+      {turn.status === 'done' && turn.truncated && (
+        <p className="text-xs text-muted-foreground">The answer was cut at the length limit.</p>
       )}
+      {turn.status === 'done' && !turn.blocked && !turn.clarification && turn.grounded &&
+        (turn.cache ? (
+          <CacheLine cache={turn.cache} />
+        ) : (
+          <ModelLine model={turn.model} route={turn.route} usage={turn.usage} />
+        ))}
       {turn.status === 'done' && <Findings findings={turn.findings} />}
       {turn.citations.length > 0 && turn.grounded && <SourceList turn={turn} onOpen={onOpen} />}
     </article>

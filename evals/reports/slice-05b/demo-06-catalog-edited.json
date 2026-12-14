@@ -1,0 +1,27 @@
+{
+  "scenario": "06-catalog-edited",
+  "claim": "the catalog file was edited: the next request uses it, no restart",
+  "user": "caio",
+  "request": {
+    "question": "How long are security audit logs retained?"
+  },
+  "status": 200,
+  "ok": true,
+  "response": {
+    "model": "granite4:3b",
+    "route": {
+      "selected": "granite4:3b",
+      "strategy": "static",
+      "reason": "static routing: the catalog default",
+      "complexity": null,
+      "cascade": [
+        "qwen3.5:4b",
+        "gpt-oss:20b"
+      ],
+      "fallbacks": []
+    },
+    "grounded": true,
+    "confidence_label": "high",
+    "answer": "Security audit logs are retained for 1 year online and 6 years in cold storage, with automatic expiry and disposal method specified in [1]."
+  }
+}

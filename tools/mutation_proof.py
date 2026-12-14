@@ -1,9 +1,10 @@
 # ruff: noqa: E501 - the mutation table reads best one rule per line
 """Proves that the oracles bite: each rule is switched off in turn (a text mutation of the source)
 and the tests that guard it must go red. The file is restored afterwards, whatever happens.
-Slice 4 rules first, then the slice 4 review residues, then the slice 5a gateway rules.
+Slice 4 rules first, then the slice 4 review residues, the slice 5a gateway rules and the slice 5b
+cost and cache rules.
 
-    uv run python tools/mutation_proof.py            # all mutations, writes evals/reports/slice-05a/
+    uv run python tools/mutation_proof.py            # all mutations, writes evals/reports/slice-05b/
     uv run python tools/mutation_proof.py sql        # only the mutations whose name contains "sql"
 
 Exit code 1 if any mutation survives or a run is inconclusive.
@@ -30,7 +31,7 @@ ENVIRONMENT = {
     "ENV": "local",
     **os.environ,
 }
-REPORT = ROOT / "evals" / "reports" / "slice-05a"
+REPORT = ROOT / "evals" / "reports" / "slice-05b"
 SRC = "src/genai_platform"
 ORACLE = "tests/oracle"
 SQL = f"{ORACLE}/test_sql_session_state.py"
@@ -43,6 +44,16 @@ RESILIENCE = f"{ORACLE}/test_gateway_resilience.py"
 GATEWAY_API = f"{ORACLE}/test_gateway_api.py"
 GW = "tests/test_gateway_"
 RF = f"{GW}review_fixes.py"
+TOKENS = f"{ORACLE}/test_token_efficiency.py"
+CACHING = f"{ORACLE}/test_answer_caching.py"
+BATCH = f"{ORACLE}/test_batch_and_concurrency.py"
+BEDROCK_CACHE = f"{ORACLE}/test_prompt_caching.py"
+COST = "tests/test_cost_guards.py"
+CACHE_CONTRACT = "tests/contract/test_answer_cache_contract.py"
+RAG = f"{SRC}/application/rag.py"
+CACHER = f"{SRC}/application/caching.py"
+APP = f"{SRC}/presentation/api/app.py"
+ANSWERS = f"{SRC}/domain/answers.py"
 
 
 @dataclass(frozen=True)
@@ -692,7 +703,7 @@ MUTATIONS = [
     Mutation(
         "web: the model used is not shown",
         "apps/web/src/components/Turn.tsx",
-        "<ModelLine model={turn.model} route={turn.route} />",
+        "<ModelLine model={turn.model} route={turn.route} usage={turn.usage} />",
         "null",
         "Gateway",
         web=True,
@@ -700,8 +711,8 @@ MUTATIONS = [
     Mutation(
         "r4: web attributes fixed replies to a model",
         "apps/web/src/components/Turn.tsx",
-        "!turn.blocked && !turn.clarification && turn.grounded && ",
-        "",
+        "!turn.blocked && !turn.clarification && turn.grounded &&",
+        "true &&",
         "Gateway",
         web=True,
     ),
@@ -878,6 +889,492 @@ MUTATIONS = [
         "    if (false) {",
         "Reviews",
         web=True,
+    ),
+    Mutation(
+        "5b: roles in the cache scope",
+        RAG,
+        "None if who.roles is None else sorted(who.roles),",
+        "None,",
+        f"{COST} -k another_gets",
+    ),
+    Mutation(
+        "5b: access policy in the scope",
+        RAG,
+        "                self._access,\n                sorted(set(who.documents)),",
+        "                sorted(set(who.documents)),",
+        f"{CACHING} -k access_or_guardrail",
+    ),
+    Mutation(
+        "5b: documents in the scope",
+        RAG,
+        "sorted(set(who.documents)),",
+        "[],",
+        f"{CACHING} -k documents_asked",
+    ),
+    Mutation(
+        "5b: answer length in the scope",
+        RAG,
+        "                max_tokens,\n                self._prompts.get(ANSWER_PROMPT),",
+        "                self._prompts.get(ANSWER_PROMPT),",
+        f"{CACHING} -k documents_asked",
+    ),
+    Mutation(
+        "5b: answer prompt version in the scope",
+        RAG,
+        "                self._prompts.get(ANSWER_PROMPT),\n                self._prompts.get(PLANNER_PROMPT),",
+        "                self._prompts.get(PLANNER_PROMPT),",
+        f"{CACHING} -k new_prompt_version",
+    ),
+    Mutation(
+        "5b: planner prompt version in the scope",
+        RAG,
+        "                self._prompts.get(PLANNER_PROMPT),\n                self._guard.policy_version",
+        "                self._guard.policy_version",
+        f"{COST} -k planner_prompt",
+    ),
+    Mutation(
+        "5b: guardrail policy in the scope",
+        RAG,
+        "self._guard.policy_version if self._guard else None,",
+        "None,",
+        f"{CACHING} -k access_or_guardrail",
+    ),
+    Mutation(
+        "5b: corpus version in the scope",
+        RAG,
+        "                corpus,\n",
+        "",
+        f"{CACHING} -k ingesting",
+    ),
+    Mutation(
+        "5b: catalog in the scope",
+        f"{SRC}/application/gateway.py",
+        "return fingerprint([self.catalog, asked])",
+        "return fingerprint([asked])",
+        f"{CACHING} -k editing_the_catalog",
+    ),
+    Mutation(
+        "5b: asked model in the scope",
+        f"{SRC}/application/gateway.py",
+        "return fingerprint([self.catalog, asked])",
+        "return fingerprint([self.catalog])",
+        f"{CACHING} -k documents_asked",
+    ),
+    Mutation(
+        "5b: history never uses the cache",
+        RAG,
+        "if self._cache and not history:",
+        "if self._cache:",
+        f"{CACHING} -k conversation",
+    ),
+    Mutation(
+        "5b: passages rechecked on a hit",
+        RAG,
+        "return all(self._access.allows_any(who.roles, domain) for domain in entry.domains)",
+        "return True",
+        f"{CACHING} -k ignores_the_scope",
+    ),
+    Mutation(
+        "5b: no evidence is not cached",
+        RAG,
+        "if self._cache and scope and answer.grounded and release.blocked is None:",
+        "if self._cache and scope and release.blocked is None:",
+        f"{COST} -k finds_no_evidence",
+    ),
+    Mutation(
+        "5b: a cut answer is not cached",
+        RAG,
+        "if self._cache and scope and answer.grounded and release.blocked is None:",
+        "if self._cache and scope and answer.grounded:",
+        f"{CACHING} -k guardrail_stopped",
+    ),
+    Mutation(
+        "5b: unreadable corpus version means no cache",
+        RAG,
+        '        except Exception:\n            log.warning("corpus version unavailable',
+        '        except ValueError:\n            log.warning("corpus version unavailable',
+        f"{COST} -k unreadable_corpus",
+    ),
+    Mutation(
+        "5b: in-memory version moves on write",
+        f"{SRC}/infrastructure/local/memory.py",
+        "        self._writes += 1\n\n    def version",
+        "\n    def version",
+        f"{CACHING} -k ingesting",
+    ),
+    Mutation(
+        "5b: pgvector reports the corpus version",
+        f"{SRC}/infrastructure/local/pgvector.py",
+        "return str(rows[0][0])",
+        'return "1"',
+        f"{CACHE_CONTRACT} -k corpus_version",
+    ),
+    Mutation(
+        "5b: semantic threshold",
+        CACHER,
+        "if not similarity >= self._threshold or entry.terms",
+        "if entry.terms",
+        f"{CACHING} -k threshold",
+    ),
+    Mutation(
+        "5b: identifiers and negations must match",
+        CACHER,
+        " or entry.terms != guard_terms(question):",
+        ":",
+        f"{CACHING} -k identifiers",
+    ),
+    Mutation(
+        "5b: the stored entry keeps its terms",
+        CACHER,
+        "replace(entry, terms=guard_terms(question)),",
+        "entry,",
+        f"{COST} -k same_identifier",
+    ),
+    Mutation(
+        "5b: contractions count as negation",
+        f"{SRC}/domain/cache.py",
+        'negations.add("not")',
+        "pass",
+        f"{CACHING} -k identifiers",
+    ),
+    Mutation(
+        "5b: negation words",
+        f"{SRC}/domain/cache.py",
+        "if t in _NEGATIONS}",
+        "if False}",
+        f"{CACHING} -k identifiers",
+    ),
+    Mutation(
+        "5b: a failing cache lookup",
+        CACHER,
+        '        except Exception:\n            log.warning("answer cache lookup failed',
+        '        except ValueError:\n            log.warning("answer cache lookup failed',
+        f"{CACHING} -k cache_that_fails",
+    ),
+    Mutation(
+        "5b: a failing cache write",
+        CACHER,
+        '        except Exception:\n            log.warning("answer cache write failed',
+        '        except ValueError:\n            log.warning("answer cache write failed',
+        f"{CACHING} -k cache_that_fails",
+    ),
+    Mutation(
+        "5b: cache namespace",
+        CACHER,
+        "scope = self._namespace + scope",
+        "pass",
+        f"{COST} -k namespace",
+    ),
+    Mutation(
+        "5b: retention purges the cache",
+        f"{SRC}/composition/governance.py",
+        '        targets["answer_cache"] = PostgresAnswerCache(os.environ["DATABASE_URL"])\n',
+        "",
+        f"{COST} -k retention",
+    ),
+    Mutation(
+        "5b: a hit claims no routing",
+        f"{SRC}/presentation/api/schemas.py",
+        "route=RouteOut.of(route) if route and not a.cache else None,",
+        "route=RouteOut.of(route) if route else None,",
+        f"{CACHING} -k repeated_question",
+    ),
+    Mutation(
+        "5b: a hit names the model that wrote it",
+        f"{SRC}/presentation/api/schemas.py",
+        "model=a.cache.model if a.cache else model,",
+        "model=model,",
+        f"{COST} -k wrote_it",
+    ),
+    Mutation(
+        "5b: the audit names the model that wrote it",
+        RAG,
+        '"model": answer.cache.model if answer.cache else llm.model,',
+        '"model": llm.model,',
+        f"{COST} -k wrote_it",
+    ),
+    Mutation(
+        "5b: lineage says cached",
+        f"{SRC}/presentation/api/schemas.py",
+        'cached=bool(d.get("cache")),',
+        "cached=False,",
+        f"{CACHING} -k audited",
+    ),
+    Mutation(
+        "5b: reported tokens counted",
+        RAG,
+        "            meter.input += completion.input_tokens\n            meter.output += completion.output_tokens\n            meter.reported = True",
+        "            meter.reported = True",
+        f"{TOKENS} -k usage_is_in",
+    ),
+    Mutation(
+        "5b: stream tokens estimated",
+        RAG,
+        "            meter.input += meter.estimated_prompt\n",
+        "",
+        f"{TOKENS} -k stream_is_counted",
+    ),
+    Mutation(
+        "5b: estimate held before a call",
+        f"{SRC}/application/gateway.py",
+        "        self._hold(call, prompt_tokens(system, messages) + max_tokens)\n        result",
+        "        result",
+        f"{TOKENS} -k estimate_is_held",
+    ),
+    Mutation(
+        "5b: estimate held before a stream",
+        f"{SRC}/application/gateway.py",
+        "        self._hold(call, prompt_tokens(system, messages) + max_tokens)\n        chunks",
+        "        chunks",
+        f"{COST} -k holds_its_estimate",
+    ),
+    Mutation(
+        "5b: history pruned",
+        RAG,
+        "history = fit_history(history, room - need)",
+        "history = list(history)",
+        f"{TOKENS} -k never_exceeds",
+    ),
+    Mutation(
+        "5b: context within the room left",
+        RAG,
+        "numbered_context(citations, min(self._max_context, room))",
+        "numbered_context(citations, self._max_context)",
+        f"{TOKENS} -k never_exceeds",
+    ),
+    Mutation(
+        "5b: planning prompt pruned",
+        RAG,
+        'if prompt_tokens(template.system, [Message("user", prompt)]) <= self._max_prompt:',
+        "if True:",
+        f"{TOKENS} -k never_exceeds",
+    ),
+    Mutation(
+        "5b: too large a question is refused before any call",
+        RAG,
+        "        if room < MIN_PASSAGE_TOKENS:\n",
+        "        if False:\n",
+        f"{COST} -k before_the_planner",
+    ),
+    Mutation(
+        "5b: an oversized passage is cut",
+        ANSWERS,
+        "blocks.append(cut_text(head + c.text, max_tokens * 4))",
+        "blocks.append(head + c.text)",
+        f"{TOKENS} -k single_passage",
+    ),
+    Mutation(
+        "5b: response size limit",
+        RAG,
+        "        if len(segment) > room:\n",
+        "        if False:\n",
+        f"{TOKENS} -k cut_at_the_requested",
+    ),
+    Mutation(
+        "5b: server cap on the response",
+        RAG,
+        "limit = min(max_tokens, self._max_answer)\n\n        def generate(prepared: _Prepared, meter: _Meter) -> Iterator[str]:\n            completion",
+        "limit = max_tokens\n\n        def generate(prepared: _Prepared, meter: _Meter) -> Iterator[str]:\n            completion",
+        f"{TOKENS} -k server_caps",
+    ),
+    Mutation(
+        "5b: the limit refuses the excess",
+        f"{SRC}/application/concurrency.py",
+        "if got < 1:",
+        "if False:",
+        f"{BATCH} -k above_the_limit",
+    ),
+    Mutation(
+        "5b: a slot is counted",
+        f"{SRC}/application/concurrency.py",
+        "self._taken += got",
+        "pass",
+        f"{BATCH} -k above_the_limit",
+    ),
+    Mutation(
+        "5b: a slot is given back",
+        APP,
+        "    finally:\n        slot.release()",
+        "    finally:\n        pass",
+        f"{BATCH} -k give_their_slot_back",
+    ),
+    Mutation(
+        "5b: a job keeps its slot",
+        APP,
+        "lambda: _answer(request, *admitted), slot.keep())",
+        "lambda: _answer(request, *admitted), lambda: None)",
+        f"{COST} -k hold_their_slot",
+    ),
+    Mutation(
+        "5b: a batch gives its slots back",
+        APP,
+        "            limit.give(workers)",
+        "            pass",
+        f"{BATCH} -k give_their_slot_back",
+    ),
+    Mutation(
+        "5b: a batch runs no wider than its slots",
+        APP,
+        "len(running) + len(ready) < workers:",
+        "True:",
+        f"{BATCH} -k no_more_at_once",
+    ),
+    Mutation(
+        "5b: batch size limit",
+        APP,
+        "if len(request.items) > max_batch_items:",
+        "if False:",
+        f"{BATCH} -k size_limit",
+    ),
+    Mutation(
+        "5b: batch items are admitted by the gateway",
+        APP,
+        "ready.append((following, _admission(item, gateway, who)))",
+        "ready.append((following, _admission(item, None, who)))",
+        f"{BATCH} -k rate_limit",
+    ),
+    Mutation(
+        "5b: a prompt too large is a status before the stream",
+        APP,
+        "except (AccessDeniedError, PromptTooLargeError):",
+        "except AccessDeniedError:",
+        f"{COST} -k status_on_the_stream",
+    ),
+    Mutation(
+        "5b: cache point on the wire",
+        f"{SRC}/infrastructure/aws/bedrock.py",
+        '[{"text": system}, *self._cache_point]',
+        '[{"text": system}]',
+        f"{BEDROCK_CACHE} -k follows_the_flag",
+    ),
+    Mutation(
+        "5b: the registry passes the flag",
+        f"{SRC}/infrastructure/aws/bedrock.py",
+        "self._client, target, prompt_caching=self._caching",
+        "self._client, target",
+        f"{BEDROCK_CACHE} -k follows_the_flag",
+    ),
+    Mutation(
+        "5b: prompt cache tokens counted",
+        f"{SRC}/infrastructure/aws/bedrock.py",
+        "sum(int(usage.get(k, 0)) for k in sent),",
+        'int(usage.get("inputTokens", 0)),',
+        f"{BEDROCK_CACHE} -k read_from",
+    ),
+    Mutation(
+        "5b: flag from the environment (gateway)",
+        f"{SRC}/composition/gateway.py",
+        'caching = os.environ.get("BEDROCK_PROMPT_CACHING") == "1"',
+        "caching = False",
+        f"{COST} -k bedrock_flag",
+    ),
+    Mutation(
+        "5b: flag from the environment (default model)",
+        f"{SRC}/composition/api.py",
+        'prompt_caching=os.environ.get("BEDROCK_PROMPT_CACHING") == "1",',
+        "prompt_caching=False,",
+        f"{COST} -k bedrock_flag",
+    ),
+    Mutation(
+        "5b: cache off when asked",
+        f"{SRC}/composition/api.py",
+        'if env != "local" or os.environ.get("ANSWER_CACHE") == "off":',
+        'if env != "local":',
+        f"{COST} -k off_on_aws",
+    ),
+    Mutation(
+        "5b web: cache line instead of model line",
+        "apps/web/src/components/Turn.tsx",
+        "(turn.cache ? (",
+        "(false && turn.cache ? (",
+        "Cache",
+        web=True,
+    ),
+    Mutation(
+        "5b web: no search claimed on a hit",
+        "apps/web/src/components/Turn.tsx",
+        " && !turn.blocked && !turn.cache && <Reasoning",
+        " && !turn.blocked && <Reasoning",
+        "Cache",
+        web=True,
+    ),
+    Mutation(
+        "5b web: says it was cut",
+        "apps/web/src/components/Turn.tsx",
+        "{turn.status === 'done' && turn.truncated && (",
+        "{false && turn.truncated && (",
+        "Cache",
+        web=True,
+    ),
+    Mutation(
+        "5b: a provider stop at max_tokens is a cut answer",
+        RAG,
+        'meter.cut = completion.stop_reason == "max_tokens"',
+        "meter.cut = False",
+        f"{COST} -k stopped_by_the_provider",
+    ),
+    Mutation(
+        "5b: a streamed stop at max_tokens is a cut answer",
+        RAG,
+        '== "max_tokens"\n\n        return self._answer',
+        '== "never"\n\n        return self._answer',
+        f"{COST} -k stopped_by_the_provider",
+    ),
+    Mutation(
+        "5b: the gateway passes the stream's stop reason on",
+        f"{SRC}/application/gateway.py",
+        'stop = cast("str | None", end.value)',
+        "stop = None",
+        f"{COST} -k stopped_by_the_provider",
+    ),
+    Mutation(
+        "5b: the Ollama stream reports its stop reason",
+        f"{SRC}/infrastructure/local/ollama_chat.py",
+        'return "max_tokens" if data.get("done_reason") == "length" else None',
+        "return None",
+        f"{COST} -k adapters_report",
+    ),
+    Mutation(
+        "5b: the Bedrock stream reports its stop reason",
+        f"{SRC}/infrastructure/aws/bedrock.py",
+        'stop = event.get("messageStop", {}).get("stopReason", stop)',
+        "pass",
+        f"{COST} -k adapters_report",
+    ),
+    Mutation(
+        "5b: a batch admits only what can start",
+        APP,
+        "len(running) + len(ready) < workers:",
+        "True:",
+        f"{COST} -k only_what_can_start",
+    ),
+    Mutation(
+        "5b: one item per conversation in a batch",
+        f"{SRC}/presentation/api/schemas.py",
+        "if len(named) != len(set(named)):",
+        "if False:",
+        f"{COST} -k one_conversation",
+    ),
+    Mutation(
+        "5b: the embedding and reranking models are in the scope",
+        RAG,
+        "                [self._max_prompt, models],",
+        "                [self._max_prompt],",
+        f"{COST} -k another_embedding",
+    ),
+    Mutation(
+        "5b: numbers keep their order",
+        f"{SRC}/domain/cache.py",
+        "return (*numbers, *sorted(negations))",
+        "return (*sorted(numbers), *sorted(negations))",
+        f"{COST} -k signed_and_ordered",
+    ),
+    Mutation(
+        "5b: numbers keep their sign",
+        f"{SRC}/domain/cache.py",
+        "(?<![a-z0-9])-?[a-z0-9]+",
+        "(?<![a-z0-9])[a-z0-9]+",
+        f"{COST} -k signed_and_ordered",
     ),
 ]
 

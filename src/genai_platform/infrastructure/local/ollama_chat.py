@@ -6,7 +6,7 @@ import json
 import socket
 import urllib.error
 import urllib.request
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import contextmanager
 from http.client import HTTPResponse
 from typing import Any
@@ -73,7 +73,7 @@ class OllamaChat:
 
     def stream(
         self, messages: Sequence[Message], *, system: str, max_tokens: int, temperature: float = 0.0
-    ) -> Iterator[str]:
+    ) -> Generator[str, None, str | None]:
         with self._post(self._body(messages, system, max_tokens, temperature, True)) as response:
             for line in response:
                 if not line.strip():
@@ -84,4 +84,5 @@ class OllamaChat:
                 if text := data.get("message", {}).get("content", ""):
                     yield str(text)
                 if data.get("done"):
-                    return
+                    return "max_tokens" if data.get("done_reason") == "length" else None
+        return None

@@ -2,13 +2,15 @@
 
 bench GOLDEN [--models a,b]   every catalog model over the golden questions: quality, latency,
                               tokens, reference cost; writes bench.{md,json} under the reports dir
-demo                          routing, RBAC, fallback, catalog reload and limits, over HTTP
+demo                          routing, RBAC, fallback, catalog reload and limits, then the answer
+                              cache and batches, over HTTP
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -33,6 +35,7 @@ OUT_OF_CORPUS = [
     "What is the boiling point of mercury on Venus?",
 ]
 REPORTS = Path("evals/reports/slice-05a")
+DEMO_REPORTS = Path("evals/reports/slice-05b")
 HTTP_OK, HTTP_FORBIDDEN, HTTP_LIMITED = 200, 403, 429
 
 
@@ -341,7 +344,7 @@ def _digest(response: Any) -> dict[str, Any]:
 def demo_main(
     client: Any,
     catalog_file: Path,
-    reports_dir: Path = REPORTS,
+    reports_dir: Path = DEMO_REPORTS,
     today: date | None = None,
     progress: Callable[[str], None] = print,
 ) -> int:
@@ -411,3 +414,194 @@ def demo_main(
     (reports_dir / "demo-transcript.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     progress(f"{passed}/{len(results)} scenarios as expected")
     return 0 if passed == len(results) else 1
+
+
+# --- the live demo of the answer cache and batches ---
+
+AUDIT = SIMPLE_QUESTION
+AUDIT_REWORDED = "For how long are security audit logs kept?"
+RESUMES = "How long do we keep job applicant resumes?"
+LENGTH = "What is the minimum password length?"
+CHATBOT = "Can I paste customer data into a public chatbot or generative AI assistant?"
+CACHE_LENGTH = 400  # its own cache scope, apart from the routing scenarios above
+THROUGHPUT = (
+    "When must the blameless postmortem be held after an incident?",
+    "How long should restored systems be monitored after recovering from an incident?",
+    "Am I allowed to store customer records on a USB drive?",
+    "Is mining cryptocurrency software allowed to be installed?",
+)
+
+
+def _served(body: dict[str, Any]) -> dict[str, Any]:
+    cache = body["cache"]
+    return {
+        "from_cache": cache["kind"] if cache else None,
+        "similarity": round(cache["similarity"], 4) if cache else None,
+        "model": body["model"],
+        "grounded": body["grounded"],
+        "tokens": body["usage"],
+        "documents": sorted({c["doc_id"] for c in body["citations"]}),
+        "answer": body["answer"][:200],
+    }
+
+
+def _is_fresh(body: dict[str, Any]) -> bool:
+    return body["cache"] is None and body["grounded"] and body["usage"]["output_tokens"] > 0
+
+
+def _is_hit(kind: str) -> Callable[[dict[str, Any]], bool]:
+    return lambda body: (
+        (body["cache"] or {}).get("kind") == kind
+        and body["usage"]["input_tokens"] == body["usage"]["output_tokens"] == 0
+    )
+
+
+CACHE_STEPS: tuple[tuple[str, str, str, str, Callable[[dict[str, Any]], bool]], ...] = (
+    ("01-first", "a new question calls the model", "caio", AUDIT, _is_fresh),
+    ("02-repeat", "the same question comes from the cache", "caio", AUDIT, _is_hit("exact")),
+    ("03-paraphrase", "a paraphrase hits", "caio", AUDIT_REWORDED, _is_hit("semantic")),
+    ("04-restricted", "an analyst reads a records document", "caio", RESUMES, _is_fresh),
+    ("05-restricted-repeat", "and gets it again from cache", "caio", RESUMES, _is_hit("exact")),
+    (
+        "06-other-role",
+        "an employee never gets the analyst's cached answer",
+        "ana",
+        RESUMES,
+        lambda body: body["cache"] is None and "retention" not in str(body["citations"]),
+    ),
+)
+
+
+def cache_demo(
+    client: Any,
+    reports_dir: Path = DEMO_REPORTS,
+    today: date | None = None,
+    progress: Callable[[str], None] = print,
+    *,
+    large: str = "gpt-oss:20b",  # a model employees may not use
+) -> int:
+    """Real stack: the cache (exact, semantic, across roles) and the batch endpoint, with what each
+    request cost in tokens and seconds."""
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    headers = {
+        user: {
+            "Authorization": "Bearer "
+            + client.post("/v1/auth/dev-token", json={"username": user}).json()["access_token"]
+        }
+        for user in ("ana", "caio")
+    }
+    steps: list[dict[str, Any]] = []
+    for name, claim, user, question, expect in CACHE_STEPS:
+        started = time.perf_counter()
+        response = client.post(
+            "/v1/answers",
+            json={"question": question, "max_tokens": CACHE_LENGTH},
+            headers=headers[user],
+        )
+        seconds = round(time.perf_counter() - started, 2)
+        ok = response.status_code == HTTP_OK and bool(expect(response.json()))
+        served = _served(response.json()) if response.status_code == HTTP_OK else response.json()
+        steps.append(
+            {"scenario": name, "claim": claim, "user": user, "question": question,
+             "status": response.status_code, "seconds": seconds, "ok": ok, **served}
+        )  # fmt: skip
+        progress(f"{name}: {response.status_code} {served.get('from_cache') or 'model'} {seconds}s")
+
+    def batch(user: str, items: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], float]:
+        started = time.perf_counter()
+        response = client.post("/v1/answer-batches", json={"items": items}, headers=headers[user])
+        return response.json()["items"], round(time.perf_counter() - started, 2)
+
+    mixed: list[dict[str, Any]] = [
+        {"question": LENGTH},
+        {"question": LENGTH, "model": large},
+        {"question": RESUMES, "documents": [RECORDS_DOC]},
+        {"question": CHATBOT},
+    ]
+    batches: list[dict[str, Any]] = []
+    for name, cached in (("07-batch", False), ("08-batch-again", True)):
+        out, seconds = batch("ana", mixed)
+        statuses = [item["status"] for item in out]
+        hits = [bool(item["result"] and item["result"]["cache"]) for item in out]
+        # The last item is reported as measured: an answer the guardrail cuts is not cached.
+        ok = statuses == [200, 403, 403, 200] and hits[:3] == [cached, False, False]
+        batches.append(
+            {"scenario": name, "statuses": statuses, "from_cache": hits, "seconds": seconds,
+             "ok": ok}
+        )  # fmt: skip
+        progress(f"{name}: {statuses} from cache {hits} {seconds}s")
+
+    # The same questions one after another and then as one batch; different lengths, so that
+    # neither run is served from the cache of the other.
+    started = time.perf_counter()
+    alone = [
+        client.post(
+            "/v1/answers",
+            json={"question": q, "max_tokens": CACHE_LENGTH + 1},
+            headers=headers["caio"],
+        ).json()
+        for q in THROUGHPUT
+    ]
+    one_by_one = round(time.perf_counter() - started, 2)
+    out, together = batch(
+        "caio", [{"question": q, "max_tokens": CACHE_LENGTH + 2} for q in THROUGHPUT]
+    )
+    results = [item["result"] for item in out if item["result"]]
+    throughput = {
+        "questions": len(THROUGHPUT),
+        "one_by_one_seconds": one_by_one,
+        "batch_seconds": together,
+        "one_by_one_output_tokens": sum(a["usage"]["output_tokens"] for a in alone),
+        "batch_output_tokens": sum(a["usage"]["output_tokens"] for a in results),
+        "ok": len(results) == len(THROUGHPUT) and not any(a["cache"] for a in (*alone, *results)),
+    }
+    progress(f"09-throughput: one by one {one_by_one}s, batch {together}s")
+
+    checks = [*steps, *batches, throughput]
+    passed = sum(c["ok"] for c in checks)
+    day = (today or date.today()).isoformat()
+    summary = {"date": day, "passed": passed, "total": len(checks), "scenarios": steps,
+               "batches": batches, "throughput": throughput}  # fmt: skip
+    (reports_dir / "cache-demo-results.json").write_text(
+        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
+    )
+    lines = [
+        "# Cache and batch demo: real stack, real models",
+        "",
+        f"Date: {day}. Requests to the running API as development users (`ana`: employee, `caio`:",
+        "compliance analyst). Seconds are one measurement each, on one machine.",
+        "",
+        "| Scenario | What it shows | User | Served by | Tokens in / out | s | As expected |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for r in steps:
+        kind = r.get("from_cache")
+        source = f"cache ({kind}, {r['similarity']})" if kind else f"model {r.get('model', '')}"
+        tokens = r.get("tokens", {})
+        lines.append(
+            f"| {r['scenario']} | {r['claim']} | {r['user']} | {source} |"
+            f" {tokens.get('input_tokens', '-')} / {tokens.get('output_tokens', '-')} |"
+            f" {r['seconds']} | {'yes' if r['ok'] else '**NO**'} |"
+        )
+    lines += [
+        "",
+        "Batches (`POST /v1/answer-batches` as `ana`): an allowed question, a model her role may"
+        " not use, a document she may not read, another allowed question.",
+        "",
+        "| Batch | Item statuses | From cache | s | As expected |",
+        "|---|---|---|---|---|",
+    ]
+    lines += [
+        f"| {b['scenario']} | {b['statuses']} | {b['from_cache']} | {b['seconds']} |"
+        f" {'yes' if b['ok'] else '**NO**'} |"
+        for b in batches
+    ]
+    lines += [
+        "",
+        f"Throughput, {len(THROUGHPUT)} questions none of them cached: one by one {one_by_one} s"
+        f" ({throughput['one_by_one_output_tokens']} output tokens), as one batch {together} s"
+        f" ({throughput['batch_output_tokens']} output tokens).",
+    ]
+    (reports_dir / "cache-demo.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    progress(f"{passed}/{len(checks)} cache and batch checks as expected")
+    return 0 if passed == len(checks) else 1

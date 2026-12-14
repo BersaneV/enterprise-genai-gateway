@@ -1,0 +1,27 @@
+{
+  "scenario": "02-complex-analyst",
+  "claim": "a complex question goes to the large model",
+  "user": "caio",
+  "request": {
+    "question": "Compare the incident response runbook with the data retention schedule, explain where they disagree about how long evidence is kept and recommend how to reconcile them step by step."
+  },
+  "status": 200,
+  "ok": true,
+  "response": {
+    "model": "gpt-oss:20b",
+    "route": {
+      "selected": "gpt-oss:20b",
+      "strategy": "content",
+      "reason": "complex request (complexity 0.89 >= 0.50)",
+      "complexity": 0.89,
+      "cascade": [
+        "qwen3.5:4b",
+        "granite4:3b"
+      ],
+      "fallbacks": []
+    },
+    "grounded": false,
+    "confidence_label": "low",
+    "answer": "No evidence found in the indexed documents to answer this question."
+  }
+}

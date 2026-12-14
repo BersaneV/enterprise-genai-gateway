@@ -120,5 +120,5 @@ BENCH_ARGS ?=
 bench: migrate ## Quality x cost x latency per catalog model with the real models; evals/reports/slice-05a/bench.md
 	$(UV) run python -m genai_platform.composition.gateway bench evals/golden/slice-02.json $(BENCH_ARGS)
 
-demo-gateway: migrate ## Routing, RBAC, fallback, catalog reload and limits through the API with the real models; evals/reports/slice-05a/
+demo-gateway: migrate ## Routing, RBAC, fallback, limits, answer cache and batches through the API with the real models; evals/reports/slice-05b/
 	$(UV) run python -m genai_platform.composition.gateway demo

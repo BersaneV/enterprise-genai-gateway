@@ -1,0 +1,4 @@
+# One verified false positive, by exact fingerprint (commit:file:rule:line); the scan stays on for everything else.
+# The line is test code, `other.ask(PASSWORDS, conversation_id="c1")`: a question constant and a
+# conversation id, which the generic-api-key rule reads as a credential. The file is a frozen oracle.
+faa39572ca7b635ef8ac6db0f96867af5fb92eb7:tests/oracle/test_answer_caching.py:generic-api-key:285

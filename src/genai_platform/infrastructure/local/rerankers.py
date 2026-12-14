@@ -17,11 +17,11 @@ class FastembedReranker:
     def __init__(
         self, model: str = "Xenova/ms-marco-MiniLM-L-6-v2", cache_dir: str | None = None
     ) -> None:
-        self._name, self._cache = model, cache_dir
+        self.model, self._cache = model, cache_dir
 
     @cached_property
     def _model(self) -> TextCrossEncoder:  # downloaded (~90 MB) and loaded on first use
-        return TextCrossEncoder(model_name=self._name, cache_dir=self._cache)
+        return TextCrossEncoder(model_name=self.model, cache_dir=self._cache)
 
     def rerank(self, query: str, passages: Sequence[str], top_k: int) -> list[tuple[int, float]]:
         if not passages:

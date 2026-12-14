@@ -136,6 +136,24 @@ a stream is billed by an estimate (4 characters per token) and can fall back onl
 passes its deadline is abandoned, not killed; the complexity score is a heuristic (12 hand-labelled requests in the bench);
 nothing here ran against AWS (Stubber, moto, a JWKS fixture and a faked Converse wire only).
 
+## Cost and caching (slice 5b)
+
+* **Tokens.** Every answer carries `usage`: the answer prompt estimated before the call and what the model calls
+  reported (a stream is estimated at 4 characters per token), the same numbers the audit record and the quota hold.
+  The prompt is pruned to stay under `MAX_PROMPT_TOKENS` (oldest turns first, then lower-ranked passages) and the answer
+  is cut at its token limit (`truncated`).
+* **Answer cache** (`ENV=local`, Postgres + pgvector): exact match on the question, then semantic match above
+  `SEMANTIC_CACHE_THRESHOLD` (0.97) with the same identifiers, numbers (sign and order) and negations. Entries are shared only between
+  requests with the same roles, requested documents, length, model, corpus version, catalog, prompts and policies; a
+  follow-up in a conversation never reads or writes it. A hit says so (`cache`, "From cache" on screen) and costs no
+  language model tokens.
+* **Batch and concurrency.** `POST /v1/answer-batches` runs several questions in parallel, each admitted like a single
+  request (one item per `conversation_id`); `MAX_CONCURRENT_ANSWERS` bounds the work in progress and refuses the excess
+  with a 429.
+* **Bedrock prompt caching.** `BEDROCK_PROMPT_CACHING=1` adds a cache point after the system prompt.
+
+Evidence and limits: [`evals/reports/slice-05b/`](evals/reports/slice-05b/README.md).
+
 ## Architecture
 
 Clean architecture; dependencies point inward and CI fails on any violation (`make arch`).

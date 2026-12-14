@@ -40,7 +40,10 @@ export function LineageSheet({ answerId, onClose }: { answerId: string | null; o
                 <dt className="text-muted-foreground">Prompt</dt>
                 <dd className="font-mono text-xs">{lineage.prompt || '—'}</dd>
                 <dt className="text-muted-foreground">Model</dt>
-                <dd className="font-mono text-xs">{lineage.model}</dd>
+                <dd className="font-mono text-xs">
+                  {lineage.model}
+                  {lineage.cached && ' (served from cache: not called for this answer)'}
+                </dd>
                 <dt className="text-muted-foreground">Policy</dt>
                 <dd className="font-mono text-xs">{lineage.policy || '—'}</dd>
               </dl>

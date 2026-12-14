@@ -69,7 +69,10 @@ def catalog_and_providers(env: str) -> tuple[ModelCatalog, ProviderRegistry]:
         poll_seconds=int(os.environ.get("APPCONFIG_POLL_SECONDS", "30")),
     )
     prefix = os.environ.get("BEDROCK_INFERENCE_PROFILE_PREFIX") or None
-    return catalog, BedrockProviders(runtime, inference_profile_prefix=prefix)
+    caching = os.environ.get("BEDROCK_PROMPT_CACHING") == "1"
+    return catalog, BedrockProviders(
+        runtime, inference_profile_prefix=prefix, prompt_caching=caching
+    )
 
 
 def identity_provider(env: str) -> IdentityProvider:
@@ -133,6 +136,7 @@ def main(argv: list[str]) -> int:
     from genai_platform.presentation.cli.gateway import (  # noqa: PLC0415
         BenchSetup,
         bench_main,
+        cache_demo,
         demo_main,
     )
     from genai_platform.presentation.cli.ingestion import load_golden  # noqa: PLC0415
@@ -153,8 +157,11 @@ def main(argv: list[str]) -> int:
         os.environ["MODELS_FILE"] = str(
             copy
         )  # the API reloads this copy; the policy file is not touched
+        # A cache of its own for this run: what an earlier run answered is not what is shown.
+        os.environ["CACHE_NAMESPACE"] = scratch.name + ":"
         client = TestClient(api.create())
-        return demo_main(client, copy)
+        large = yaml.safe_load(copy.read_text(encoding="utf-8"))["routing"]["large"]
+        return demo_main(client, copy) | cache_demo(client, large=large)
     adapters = build(env, Path(os.environ.get("CORPUS_DIR", "data/corpus")))
     s = api._build(env, adapters, os.environ.get("ANSWER_COLLECTION", api.DEFAULT_COLLECTION))
     catalog, providers = catalog_and_providers(env)

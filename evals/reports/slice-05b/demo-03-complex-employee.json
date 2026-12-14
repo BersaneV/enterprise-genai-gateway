@@ -1,0 +1,26 @@
+{
+  "scenario": "03-complex-employee",
+  "claim": "the large model is not for employees: the small one answers and says why",
+  "user": "ana",
+  "request": {
+    "question": "Compare the incident response runbook with the data retention schedule, explain where they disagree about how long evidence is kept and recommend how to reconcile them step by step."
+  },
+  "status": 200,
+  "ok": true,
+  "response": {
+    "model": "qwen3.5:4b",
+    "route": {
+      "selected": "qwen3.5:4b",
+      "strategy": "content",
+      "reason": "gpt-oss:20b is not permitted for your roles, so qwen3.5:4b was used. complex request (complexity 0.89 >= 0.50)",
+      "complexity": 0.89,
+      "cascade": [
+        "granite4:3b"
+      ],
+      "fallbacks": []
+    },
+    "grounded": false,
+    "confidence_label": "low",
+    "answer": "No evidence found in the indexed documents to answer this question."
+  }
+}

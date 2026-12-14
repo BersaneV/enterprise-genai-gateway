@@ -1,0 +1,26 @@
+{
+  "scenario": "10-quota-first",
+  "claim": "the token quota is checked before a call and billed after it",
+  "user": "visitor",
+  "request": {
+    "question": "How long are security audit logs retained?"
+  },
+  "status": 200,
+  "ok": true,
+  "response": {
+    "model": "qwen3.5:4b",
+    "route": {
+      "selected": "qwen3.5:4b",
+      "strategy": "content",
+      "reason": "simple request (complexity 0.07 < 0.50)",
+      "complexity": 0.07,
+      "cascade": [
+        "granite4:3b"
+      ],
+      "fallbacks": []
+    },
+    "grounded": false,
+    "confidence_label": "low",
+    "answer": "No evidence found in the indexed documents to answer this question."
+  }
+}

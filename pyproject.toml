@@ -60,7 +60,7 @@ target-version = "py312"
 
 [tool.ruff.format]
 # Slice 1 oracle files are frozen byte for byte at their own commit (see CONTRIBUTING: oracle first).
-exclude = ["tests/oracle/**", "tests/contract/**", "tests/doubles.py", "tests/doubles_security.py", "tests/doubles_agents.py", "tests/doubles_gateway.py", "tests/conftest.py"]
+exclude = ["tests/oracle/**", "tests/contract/**", "tests/doubles.py", "tests/doubles_security.py", "tests/doubles_agents.py", "tests/doubles_gateway.py", "tests/doubles_cache.py", "tests/conftest.py"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "N", "PT", "PL"]
@@ -75,6 +75,7 @@ known-first-party = ["genai_platform", "coverage_check", "stacks"]
 "tests/doubles_agents.py" = ["E501", "PLC0415", "PLR0913", "S104", "S113", "RUF012", "PLR0915"]  # slice 4 oracle harness
 "tests/test_gateway_*.py" = ["PT018", "E501"]  # slice 5a tests keep an assertion and its reason on one line
 "tests/doubles_gateway.py" = ["E501", "PLR0913", "PLR0917", "RUF012"]  # slice 5a oracle harness
+"tests/doubles_cache.py" = ["E501", "PLR0913", "PLR0917"]  # slice 5b oracle harness
 "tests/conftest.py" = ["PLC0415", "PT022"]
 
 [tool.mypy]

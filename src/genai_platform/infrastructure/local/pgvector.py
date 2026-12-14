@@ -64,6 +64,12 @@ class PgVectorIndex:
             )
         return {r[0] for r in rows}
 
+    def version(self, collection: str) -> str:
+        """One counter for the whole table, bumped by a trigger on every write (any process)."""
+        with self._pool.connection() as db:
+            rows = db.run("SELECT version FROM corpus_version")
+        return str(rows[0][0])
+
     def doc_ids(self, collection: str) -> set[str]:
         with self._pool.connection() as db:
             rows = db.run(

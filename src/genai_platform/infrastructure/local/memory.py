@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import threading
+import uuid
 from collections import Counter, defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import replace
@@ -18,9 +19,14 @@ from genai_platform.domain.governance import AuditEvent
 class InMemoryVectorIndex:
     def __init__(self) -> None:
         self._rows: dict[tuple[str, str, str], Chunk] = {}
+        self._born, self._writes = uuid.uuid4().hex, 0  # never the version of another instance
 
     def upsert(self, collection: str, chunks: Sequence[Chunk]) -> None:
         self._rows.update({(collection, c.doc_id, c.chunk_hash): c for c in chunks})
+        self._writes += 1
+
+    def version(self, collection: str) -> str:
+        return f"{self._born}:{self._writes}"
 
     def chunk_hashes(self, collection: str, doc_id: str) -> set[str]:
         return {h for c, d, h in self._rows if c == collection and d == doc_id}
@@ -38,6 +44,7 @@ class InMemoryVectorIndex:
         ]
         for k in doomed:
             del self._rows[k]
+        self._writes += 1
         return len(doomed)
 
     def search(self, collection: str, vector: Sequence[float], k: int) -> list[SearchHit]:

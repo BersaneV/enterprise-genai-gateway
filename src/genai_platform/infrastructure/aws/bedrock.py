@@ -3,7 +3,7 @@ Prompt Management (PromptRegistry). The client is injected; tests use Stubber, n
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from typing import Any
 
 from botocore.exceptions import (
@@ -45,22 +45,36 @@ class BedrockProviders:
     """ProviderRegistry on Bedrock: a catalog model is a Bedrock model id, called through its
     cross-Region inference profile when a prefix is configured."""
 
-    def __init__(self, client: Any, *, inference_profile_prefix: str | None = None) -> None:
+    def __init__(
+        self,
+        client: Any,
+        *,
+        inference_profile_prefix: str | None = None,
+        prompt_caching: bool = False,
+    ) -> None:
         self._client, self._prefix = client, inference_profile_prefix
+        self._caching = prompt_caching
         self._providers: dict[str, BedrockConverse] = {}
 
     def provider(self, model: str) -> BedrockConverse:
         if model not in self._providers:
             target = inference_profile_id(model, self._prefix) if self._prefix else model
-            self._providers[model] = BedrockConverse(self._client, target)
+            self._providers[model] = BedrockConverse(
+                self._client, target, prompt_caching=self._caching
+            )
         return self._providers[model]
 
 
 class BedrockConverse:
-    """Converse API: one request schema for every Bedrock chat model (messages + system blocks)."""
+    """Converse API: one request schema for every Bedrock chat model (messages + system blocks).
 
-    def __init__(self, client: Any, model_id: str) -> None:
+    With `prompt_caching`, a cache point follows the system prompt, so Bedrock may reuse that prefix
+    between calls (only above the model's minimum prefix size, and only on models that support it).
+    """
+
+    def __init__(self, client: Any, model_id: str, *, prompt_caching: bool = False) -> None:
         self._bedrock, self.model = client, model_id
+        self._cache_point = [{"cachePoint": {"type": "default"}}] if prompt_caching else []
 
     def _request(
         self, messages: Sequence[Message], system: str, max_tokens: int, temperature: float
@@ -68,7 +82,7 @@ class BedrockConverse:
         return {
             "modelId": self.model,
             "messages": [{"role": m.role, "content": [{"text": m.content}]} for m in messages],
-            "system": [{"text": system}],
+            "system": [{"text": system}, *self._cache_point],
             "inferenceConfig": {"maxTokens": max_tokens, "temperature": temperature},
         }
 
@@ -81,16 +95,19 @@ class BedrockConverse:
             raise _llm_error(self.model, error) from error
         text = "".join(b.get("text", "") for b in out["output"]["message"]["content"])
         usage = out.get("usage", {})
+        # inputTokens leaves out what was read from or written to the prompt cache.
+        sent = ("inputTokens", "cacheReadInputTokens", "cacheWriteInputTokens")
         return Completion(
             text,
-            int(usage.get("inputTokens", 0)),
+            sum(int(usage.get(k, 0)) for k in sent),
             int(usage.get("outputTokens", 0)),
             out["stopReason"],
         )
 
     def stream(
         self, messages: Sequence[Message], *, system: str, max_tokens: int, temperature: float = 0.0
-    ) -> Iterator[str]:
+    ) -> Generator[str, None, str | None]:
+        stop = None
         try:
             out = self._bedrock.converse_stream(
                 **self._request(messages, system, max_tokens, temperature)
@@ -101,8 +118,10 @@ class BedrockConverse:
                 for key, value in event.items():
                     if key.endswith("Exception"):  # in-stream error events
                         raise LLMError(f"{self.model}: {key}: {value.get('message', '')}")
+                stop = event.get("messageStop", {}).get("stopReason", stop)
         except (ClientError, BotoCoreError) as error:
             raise _llm_error(self.model, error) from error
+        return stop
 
 
 class BedrockReranker:
