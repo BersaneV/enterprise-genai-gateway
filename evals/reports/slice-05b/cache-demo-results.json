@@ -1,0 +1,187 @@
+{
+  "date": "2026-12-14",
+  "passed": 9,
+  "total": 9,
+  "scenarios": [
+    {
+      "scenario": "01-first",
+      "claim": "a new question calls the model",
+      "user": "caio",
+      "question": "How long are security audit logs retained?",
+      "status": 200,
+      "seconds": 2.59,
+      "ok": true,
+      "from_cache": null,
+      "similarity": null,
+      "model": "qwen3.5:4b",
+      "grounded": true,
+      "tokens": {
+        "estimated_prompt_tokens": 758,
+        "input_tokens": 827,
+        "output_tokens": 109
+      },
+      "documents": [
+        "files/policies/data-retention-schedule.csv",
+        "wiki/AU-11.md",
+        "wiki/AU-6.md"
+      ],
+      "answer": "Security audit logs are retained for 1 year online and 6 years in cold storage [1]. Organizations generally retain these records until they are no longer needed for administrative, legal, or operation"
+    },
+    {
+      "scenario": "02-repeat",
+      "claim": "the same question comes from the cache",
+      "user": "caio",
+      "question": "How long are security audit logs retained?",
+      "status": 200,
+      "seconds": 0.06,
+      "ok": true,
+      "from_cache": "exact",
+      "similarity": 1.0,
+      "model": "qwen3.5:4b",
+      "grounded": true,
+      "tokens": {
+        "estimated_prompt_tokens": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "documents": [
+        "files/policies/data-retention-schedule.csv",
+        "wiki/AU-11.md",
+        "wiki/AU-6.md"
+      ],
+      "answer": "Security audit logs are retained for 1 year online and 6 years in cold storage [1]. Organizations generally retain these records until they are no longer needed for administrative, legal, or operation"
+    },
+    {
+      "scenario": "03-paraphrase",
+      "claim": "a paraphrase hits",
+      "user": "caio",
+      "question": "For how long are security audit logs kept?",
+      "status": 200,
+      "seconds": 0.08,
+      "ok": true,
+      "from_cache": "semantic",
+      "similarity": 0.9838,
+      "model": "qwen3.5:4b",
+      "grounded": true,
+      "tokens": {
+        "estimated_prompt_tokens": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "documents": [
+        "files/policies/data-retention-schedule.csv",
+        "wiki/AU-11.md",
+        "wiki/AU-6.md"
+      ],
+      "answer": "Security audit logs are retained for 1 year online and 6 years in cold storage [1]. Organizations generally retain these records until they are no longer needed for administrative, legal, or operation"
+    },
+    {
+      "scenario": "04-restricted",
+      "claim": "an analyst reads a records document",
+      "user": "caio",
+      "question": "How long do we keep job applicant resumes?",
+      "status": 200,
+      "seconds": 3.5,
+      "ok": true,
+      "from_cache": null,
+      "similarity": null,
+      "model": "qwen3.5:4b",
+      "grounded": true,
+      "tokens": {
+        "estimated_prompt_tokens": 200,
+        "input_tokens": 414,
+        "output_tokens": 106
+      },
+      "documents": [
+        "files/policies/data-retention-schedule.csv"
+      ],
+      "answer": "We retain job applicant resumes for 18 months after the position closes [1]. These records are stored in the Recruiting system and managed by People Operations [1]. The resumes are disposed of using s"
+    },
+    {
+      "scenario": "05-restricted-repeat",
+      "claim": "and gets it again from cache",
+      "user": "caio",
+      "question": "How long do we keep job applicant resumes?",
+      "status": 200,
+      "seconds": 0.06,
+      "ok": true,
+      "from_cache": "exact",
+      "similarity": 1.0,
+      "model": "qwen3.5:4b",
+      "grounded": true,
+      "tokens": {
+        "estimated_prompt_tokens": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "documents": [
+        "files/policies/data-retention-schedule.csv"
+      ],
+      "answer": "We retain job applicant resumes for 18 months after the position closes [1]. These records are stored in the Recruiting system and managed by People Operations [1]. The resumes are disposed of using s"
+    },
+    {
+      "scenario": "06-other-role",
+      "claim": "an employee never gets the analyst's cached answer",
+      "user": "ana",
+      "question": "How long do we keep job applicant resumes?",
+      "status": 200,
+      "seconds": 1.11,
+      "ok": true,
+      "from_cache": null,
+      "similarity": null,
+      "model": "qwen3.5:4b",
+      "grounded": false,
+      "tokens": {
+        "estimated_prompt_tokens": 0,
+        "input_tokens": 214,
+        "output_tokens": 41
+      },
+      "documents": [],
+      "answer": "No evidence found in the indexed documents to answer this question."
+    }
+  ],
+  "batches": [
+    {
+      "scenario": "07-batch",
+      "statuses": [
+        200,
+        403,
+        403,
+        200
+      ],
+      "from_cache": [
+        false,
+        false,
+        false,
+        false
+      ],
+      "seconds": 7.19,
+      "ok": true
+    },
+    {
+      "scenario": "08-batch-again",
+      "statuses": [
+        200,
+        403,
+        403,
+        200
+      ],
+      "from_cache": [
+        true,
+        false,
+        false,
+        false
+      ],
+      "seconds": 4.2,
+      "ok": true
+    }
+  ],
+  "throughput": {
+    "questions": 4,
+    "one_by_one_seconds": 11.62,
+    "batch_seconds": 9.11,
+    "one_by_one_output_tokens": 338,
+    "batch_output_tokens": 338,
+    "ok": true
+  }
+}

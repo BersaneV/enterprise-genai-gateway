@@ -1,0 +1,27 @@
+{
+  "scenario": "08-rate-limit-first",
+  "claim": "the first request of the window passes",
+  "user": "caio",
+  "request": {
+    "question": "How long are security audit logs retained?"
+  },
+  "status": 200,
+  "ok": true,
+  "response": {
+    "model": "qwen3.5:4b",
+    "route": {
+      "selected": "qwen3.5:4b",
+      "strategy": "content",
+      "reason": "simple request (complexity 0.07 < 0.50)",
+      "complexity": 0.07,
+      "cascade": [
+        "granite4:3b",
+        "gpt-oss:20b"
+      ],
+      "fallbacks": []
+    },
+    "grounded": true,
+    "confidence_label": "high",
+    "answer": "Security audit logs are retained for 1 year online and 6 years in cold storage [1]. Organizations generally retain these records until they are no longer needed for administrative, legal, or operational purposes [2]. The specific retention period must be defined by the organization to support incide"
+  }
+}

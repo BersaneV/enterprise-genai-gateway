@@ -102,13 +102,13 @@ Skill descriptions are short paraphrases; the official wording is in the guide.
 
 | ID | Skill | Level | Slice | Status | Evidence |
 |---|---|---|---|---|---|
-| 4.1.1 | Token efficiency: estimation, context pruning, response limits | E | 5 | planned |  |
+| 4.1.1 | Token efficiency: estimation, context pruning, response limits | E | 5 | done | `src/genai_platform/application/rag.py` `src/genai_platform/domain/answers.py` `src/genai_platform/application/gateway.py` `tests/oracle/test_token_efficiency.py` `evals/reports/slice-05b/cache-demo.md` |
 | 4.1.2 | Cost-effective model selection: tiering by query complexity | E | 5 | done | `src/genai_platform/domain/routing.py` `src/genai_platform/application/routing.py` `tests/oracle/test_gateway_api.py` `evals/reports/slice-05a/bench.md` |
-| 4.1.3 | Throughput and utilization: batching, capacity planning | E | 5 | planned |  |
-| 4.1.4 | Caching: semantic cache, request hashing, prompt caching | E | 5 | planned |  |
-| 4.2.1 | Latency and cost balance: streaming, parallel requests, benchmarking | E | 5 | planned |  |
+| 4.1.3 | Throughput and utilization: batching, capacity planning | E | 5 | done | `src/genai_platform/presentation/api/app.py` `src/genai_platform/application/concurrency.py` `tests/oracle/test_batch_and_concurrency.py` `evals/reports/slice-05b/cache-demo.md` |
+| 4.1.4 | Caching: semantic cache, request hashing, prompt caching | E | 5 | done | `src/genai_platform/application/caching.py` `src/genai_platform/domain/cache.py` `src/genai_platform/infrastructure/local/pg_answer_cache.py` `src/genai_platform/infrastructure/aws/bedrock.py` `tests/oracle/test_answer_caching.py` `tests/contract/test_answer_cache_contract.py` `tests/oracle/test_prompt_caching.py` `evals/reports/slice-05b/cache-demo.md` |
+| 4.2.1 | Latency and cost balance: streaming, parallel requests, benchmarking | E | 5 | done | `src/genai_platform/presentation/api/app.py` `src/genai_platform/application/benchmark.py` `tests/oracle/test_batch_and_concurrency.py` `evals/reports/slice-05a/bench.md` `evals/reports/slice-05b/cache-demo.md` |
 | 4.2.2 | Retrieval performance: index optimization, hybrid scoring | E | 2 | done | `src/genai_platform/domain/answers.py` `src/genai_platform/infrastructure/local/pgvector.py` `tests/test_rag_units.py` `evals/reports/slice-02/README.md` |
-| 4.2.3 | Throughput optimization: batch inference, concurrency control | E | 5 | planned |  |
+| 4.2.3 | Throughput optimization: batch inference, concurrency control | E | 5 | done | `src/genai_platform/presentation/api/app.py` `src/genai_platform/application/concurrency.py` `tests/oracle/test_batch_and_concurrency.py` `evals/reports/slice-05b/cache-demo.md` |
 | 4.2.4 | Model parameter tuning: temperature, top-p, A/B tests | E | 7 | planned |  |
 | 4.2.5 | Resource allocation: token capacity planning and utilization monitoring | E | 6 | planned |  |
 | 4.2.6 | Workflow optimization: call profiling, vector query tuning | E | 6 | planned |  |
