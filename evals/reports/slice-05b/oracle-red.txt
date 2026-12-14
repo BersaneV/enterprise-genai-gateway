@@ -1,0 +1,65 @@
+Command (against a minimal skeleton: ports and signatures with no behaviour), 2026-12-14:
+  ENV=local DATABASE_URL=... pytest -q --no-cov tests/oracle/test_{token_efficiency,answer_caching,batch_and_concurrency,prompt_caching}.py tests/contract/test_answer_cache_contract.py
+  (cd apps/web && npx vitest run src/Cache.test.tsx)
+
+ERROR tests/contract/test_answer_cache_contract.py::test_an_entry_comes_back_whole_and_only_in_its_scope[pgvector]
+ERROR tests/contract/test_answer_cache_contract.py::test_nearest_is_the_most_similar_entry_with_a_vector[pgvector]
+ERROR tests/contract/test_answer_cache_contract.py::test_purge_drops_old_entries[pgvector]
+ERROR tests/contract/test_answer_cache_contract.py::test_a_paraphrase_hits_and_a_different_question_does_not[pgvector]
+FAILED tests/oracle/test_token_efficiency.py::test_usage_is_in_the_response_the_audit_log_and_the_quota
+FAILED tests/oracle/test_token_efficiency.py::test_a_stream_is_counted_like_what_the_quota_is_billed
+FAILED tests/oracle/test_token_efficiency.py::test_the_estimate_is_held_in_the_quota_before_the_model_is_called
+FAILED tests/oracle/test_token_efficiency.py::test_the_prompt_never_exceeds_the_limit_and_keeps_the_citations_of_what_it_sent
+FAILED tests/oracle/test_token_efficiency.py::test_a_single_passage_larger_than_the_budget_is_cut_not_sent_whole
+FAILED tests/oracle/test_token_efficiency.py::test_a_question_that_cannot_fit_with_the_instructions_is_a_422_and_no_call
+FAILED tests/oracle/test_token_efficiency.py::test_the_answer_is_cut_at_the_requested_size
+FAILED tests/oracle/test_token_efficiency.py::test_the_server_caps_the_response_limit_of_a_request
+FAILED tests/oracle/test_answer_caching.py::test_a_repeated_question_calls_no_model_and_says_it_came_from_the_cache
+FAILED tests/oracle/test_answer_caching.py::test_the_hit_is_audited_with_its_origin_and_lineage
+FAILED tests/oracle/test_answer_caching.py::test_case_and_spacing_do_not_matter_to_the_hash
+FAILED tests/oracle/test_answer_caching.py::test_a_stream_hit_has_no_planning_and_the_same_answer
+FAILED tests/oracle/test_answer_caching.py::test_a_cached_answer_still_counts_against_the_rate_limit_and_the_quota
+FAILED tests/oracle/test_answer_caching.py::test_a_cache_that_fails_never_fails_the_request
+FAILED tests/oracle/test_answer_caching.py::test_a_paraphrase_above_the_threshold_hits
+FAILED tests/oracle/test_answer_caching.py::test_the_threshold_is_configurable_and_semantic_can_be_off
+FAILED tests/oracle/test_answer_caching.py::test_a_different_question_does_not_hit
+FAILED tests/oracle/test_answer_caching.py::test_different_identifiers_or_a_negation_never_match_semantically
+FAILED tests/oracle/test_answer_caching.py::test_an_answer_from_a_restricted_document_is_never_served_to_who_may_not_read_it
+FAILED tests/oracle/test_answer_caching.py::test_a_store_that_ignores_the_scope_still_cannot_leak_a_document
+FAILED tests/oracle/test_answer_caching.py::test_the_documents_asked_for_the_length_and_the_model_are_part_of_the_key
+FAILED tests/oracle/test_answer_caching.py::test_ingesting_a_document_invalidates
+FAILED tests/oracle/test_answer_caching.py::test_uploading_a_document_invalidates
+FAILED tests/oracle/test_answer_caching.py::test_editing_the_catalog_invalidates
+FAILED tests/oracle/test_answer_caching.py::test_a_new_prompt_version_invalidates
+FAILED tests/oracle/test_answer_caching.py::test_a_changed_access_or_guardrail_policy_does_not_reuse_the_cache
+FAILED tests/oracle/test_answer_caching.py::test_a_conversation_never_reads_nor_feeds_the_cache
+FAILED tests/oracle/test_answer_caching.py::test_no_evidence_is_never_cached_so_new_content_is_found
+FAILED tests/oracle/test_answer_caching.py::test_a_clarification_is_never_cached
+FAILED tests/oracle/test_answer_caching.py::test_an_answer_the_guardrail_stopped_is_never_cached
+FAILED tests/oracle/test_answer_caching.py::test_without_a_versioned_index_nothing_is_cached
+FAILED tests/oracle/test_batch_and_concurrency.py::test_a_batch_answers_every_item_in_order_and_in_parallel
+FAILED tests/oracle/test_batch_and_concurrency.py::test_each_item_passes_rbac_on_its_own
+FAILED tests/oracle/test_batch_and_concurrency.py::test_each_item_spends_the_rate_limit_and_the_quota
+FAILED tests/oracle/test_batch_and_concurrency.py::test_a_batch_needs_a_token_and_has_a_size_limit
+FAILED tests/oracle/test_batch_and_concurrency.py::test_a_batch_item_is_served_from_the_cache_like_any_request
+FAILED tests/oracle/test_batch_and_concurrency.py::test_work_above_the_limit_is_refused_with_a_clear_error_on_every_route
+FAILED tests/oracle/test_batch_and_concurrency.py::test_refused_and_failed_requests_give_their_slot_back
+FAILED tests/oracle/test_batch_and_concurrency.py::test_a_batch_runs_no_more_at_once_than_the_limit
+FAILED tests/oracle/test_prompt_caching.py::test_the_cache_point_follows_the_flag[True-system0]
+FAILED tests/oracle/test_prompt_caching.py::test_tokens_read_from_and_written_to_the_prompt_cache_are_counted
+FAILED tests/contract/test_answer_cache_contract.py::test_an_entry_comes_back_whole_and_only_in_its_scope[memory]
+FAILED tests/contract/test_answer_cache_contract.py::test_an_entry_comes_back_whole_and_only_in_its_scope[pgvector]
+FAILED tests/contract/test_answer_cache_contract.py::test_nearest_is_the_most_similar_entry_with_a_vector[memory]
+FAILED tests/contract/test_answer_cache_contract.py::test_nearest_is_the_most_similar_entry_with_a_vector[pgvector]
+FAILED tests/contract/test_answer_cache_contract.py::test_purge_drops_old_entries[memory]
+FAILED tests/contract/test_answer_cache_contract.py::test_purge_drops_old_entries[pgvector]
+FAILED tests/contract/test_answer_cache_contract.py::test_a_paraphrase_hits_and_a_different_question_does_not[memory]
+FAILED tests/contract/test_answer_cache_contract.py::test_a_paraphrase_hits_and_a_different_question_does_not[pgvector]
+FAILED tests/contract/test_answer_cache_contract.py::test_the_corpus_version_changes_with_every_write_and_only_then[memory]
+FAILED tests/contract/test_answer_cache_contract.py::test_the_corpus_version_changes_with_every_write_and_only_then[pgvector]
+51 failed, 2 passed, 4 errors in 18.43s
+     × says it is an exact repeat and that no model was called 1256ms
+     × says how similar the earlier question was 1119ms
+     × leaves a fresh answer attributed to its model, with its tokens 92ms
+     × says when the answer was cut at the length limit 1089ms
+      Tests  4 failed (4)
