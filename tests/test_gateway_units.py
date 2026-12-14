@@ -35,6 +35,7 @@ from genai_platform.application.routing import MetricRouter, StaticRouter
 from genai_platform.domain.answers import Message
 from genai_platform.domain.identity import Principal
 from genai_platform.domain.models import CatalogError, parse_catalog
+from genai_platform.domain.resilience import backoff_delay
 from genai_platform.domain.routing import ModelMetrics, complexity_score
 from genai_platform.infrastructure.local.access import load_access
 from genai_platform.infrastructure.local.catalog import FileModelCatalog
@@ -73,6 +74,17 @@ def broken(path: str, value: Any) -> dict[str, Any]:
     [
         ({}, "models"),
         ({"models": {}}, "must not be empty"),
+        (broken("routing.cascade", ""), "cascade"),
+        (broken("routing.cascade", {}), "cascade"),
+        (broken("routing.cascade", [None]), "cascade"),
+        (broken("models.small.roles", None), "roles"),
+        (broken("models.small.roles", 1), "roles"),
+        (broken("resilience", []), "resilience"),
+        (broken("routing.min_samples", float("inf")), "min_samples"),
+        (broken("version", []), "version"),
+        (broken("models.small.tier", None), "tier"),
+        (broken("limits", {"tokens": {"amount": True, "window_seconds": 1}}), "amount"),
+        (broken("limits", []), "limits"),
         (broken("models.small.roles", []), "roles"),
         (broken("models.small.roles", "*"), "roles"),
         (broken("routing.default", "ghost"), "not in models"),
@@ -109,6 +121,8 @@ def test_the_file_catalog_must_load_the_first_time_and_reports_why_a_reload_fail
     catalog_file(path)
     catalogs = FileModelCatalog(path)
     first = catalogs.current()
+    path.write_text("version: 2026-13-01")
+    assert catalogs.current() is first and "not valid YAML" in catalogs.last_error
     path.write_text("version: 1\nmodels: {}\nrouting: {default: x}\n", encoding="utf-8")
     assert catalogs.current() is first and "must not be empty" in catalogs.last_error
     catalog_file(path, routing={"default": "backup"})
@@ -326,3 +340,35 @@ def test_a_document_uploaded_through_the_api_is_readable_by_the_roles_of_the_pol
     assert policy.allows("employee", "uploads")
     assert policy.allows("compliance-analyst", "uploads")
     assert not policy.allows("visitor", "uploads"), "a role the policy does not list reads nothing"
+
+
+@pytest.mark.parametrize("cascade", [None, 1, "small"])
+def test_bad_cascade_keeps_the_file_catalog(tmp_path: Path, cascade: object) -> None:
+    path = catalog_file(tmp_path / "models.yaml")
+    catalogs = FileModelCatalog(path)
+    first = catalogs.current()
+    path.write_text("version: 2026-13-01")
+    assert catalogs.current() is first and "not valid YAML" in catalogs.last_error
+    data = broken("routing.cascade", cascade)
+    path.write_text(yaml.safe_dump(data))
+    assert catalogs.current() is first
+    with pytest.raises(CatalogError, match="cascade"):
+        parse_catalog(data)
+
+
+def test_equal_cost_prefers_lower_latency() -> None:
+    data = good()
+    data["routing"].update(strategy="metric", metric="cost")
+    data["models"]["backup"]["cost"] = data["models"]["small"]["cost"]
+    seen = {
+        "small": ModelMetrics(samples=10, error_rate=0.0, latency_ms=900),
+        "backup": ModelMetrics(samples=10, error_rate=0.2, latency_ms=100),
+    }
+    route = MetricRouter().route(parse_catalog(data), request("q", "small", "backup"), seen)
+    assert route.model == "backup"
+
+
+def test_jitter_changes_per_attempt_at_the_cap() -> None:
+    assert backoff_delay(1, base=1, cap=1, seed="small") != backoff_delay(
+        2, base=1, cap=1, seed="small"
+    )

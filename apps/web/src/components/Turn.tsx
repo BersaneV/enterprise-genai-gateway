@@ -87,7 +87,7 @@ function AnswerText({ turn, onOpen }: { turn: TurnState; onOpen: (c: Citation) =
 /** Which model answered and why the gateway chose it; a fallback names the model that failed. */
 function ModelLine({ model, route }: { model: string; route: RouteInfo | null }) {
   if (!model) return null
-  const fell = route && route.fallbacks.length > 0
+  const fell = route && model !== route.selected && route.fallbacks.length > 0
   return (
     <p className="text-xs text-muted-foreground" aria-label="Model used">
       <span className="font-medium text-foreground/80">Answered by </span>

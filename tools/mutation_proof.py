@@ -6,7 +6,7 @@ Slice 4 rules first, then the slice 4 review residues, then the slice 5a gateway
     uv run python tools/mutation_proof.py            # all mutations, writes evals/reports/slice-05a/
     uv run python tools/mutation_proof.py sql        # only the mutations whose name contains "sql"
 
-Exit code 1 if any mutation survives (its tests stay green).
+Exit code 1 if any mutation survives or a run is inconclusive.
 """
 
 from __future__ import annotations
@@ -17,9 +17,11 @@ import shlex
 import signal
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 # The same defaults as the Makefile: the Postgres tests must run, not skip.
@@ -349,6 +351,28 @@ MUTATIONS = [
         "tests/test_sql_allowlist_holes.py",
     ),
     # --- slice 5a: the gateway ---
+    Mutation(
+        "round3: cost ignores latency on ties",
+        f"{SRC}/application/routing.py",
+        "(price(n), measured[n].latency_ms)",
+        "(price(n), 0)",
+        f"{GW}units.py -k equal_cost",
+    ),
+    Mutation(
+        "round3: jitter ignores attempt",
+        f"{SRC}/domain/resilience.py",
+        'f"{seed}:{attempt}"',
+        'f"{seed}:0"',
+        f"{GW}units.py -k jitter_changes",
+    ),
+    Mutation(
+        "round3: planning fallback attributed to answer",
+        "apps/web/src/components/Turn.tsx",
+        "model !== route.selected && ",
+        "",
+        "Gateway.test",
+        web=True,
+    ),
     Mutation(
         "breaker: never opens",
         f"{SRC}/domain/resilience.py",
@@ -752,44 +776,77 @@ MUTATIONS = [
 ]
 
 
-def run(mutation: Mutation) -> dict[str, object]:
-    path = ROOT / mutation.file
-    original = path.read_text(encoding="utf-8")
-    if original.count(mutation.old) != 1:
-        return {
-            **asdict(mutation),
-            "result": "ERROR",
-            "detail": f"pattern found {original.count(mutation.old)} times",
-        }
-    path.write_text(original.replace(mutation.old, mutation.new), encoding="utf-8")
-    try:
+def _check(mutation: Mutation) -> tuple[str, str]:
+    args = shlex.split(mutation.tests)
+    cwd = ROOT / "apps/web" if mutation.web else ROOT
+    with TemporaryDirectory() as directory:
+        report = Path(directory) / "results.xml"
         if mutation.web:
-            cmd, cwd = ["npx", "vitest", "run", *shlex.split(mutation.tests)], ROOT / "apps" / "web"
+            cmd = ["npm", "test", "--", *args, "--reporter=junit", f"--outputFile={report}"]
         else:
             cmd = [
-                "uv",
-                "run",
+                sys.executable,
+                "-B",
+                "-m",
                 "pytest",
-                *shlex.split(mutation.tests),
+                *args,
                 "--no-cov",
                 "-q",
                 "-p",
                 "no:cacheprovider",
+                f"--junitxml={report}",
             ]
-            cwd = ROOT
         done = subprocess.run(  # noqa: S603 - fixed argument lists built above
             cmd, cwd=cwd, capture_output=True, text=True, timeout=600, check=False, env=ENVIRONMENT
         )
-    finally:
-        path.write_text(original, encoding="utf-8")
-    lines = (done.stdout + done.stderr).strip().splitlines()
-    summary = [ln.strip() for ln in lines if " failed" in ln or " passed" in ln]
-    tail = (summary or lines or [""])[-1]
-    return {
-        **asdict(mutation),
-        "result": "red" if done.returncode != 0 else "SURVIVED",
-        "detail": tail,
-    }
+        lines = (done.stdout + done.stderr).strip().splitlines()
+        detail = (lines or [f"exit {done.returncode}"])[-1]
+        if done.returncode not in (0, 1) or not report.exists():
+            return "ERROR", detail
+        root = ET.parse(report).getroot()  # noqa: S314 - local test runner output in a private directory
+    failures = root.findall(".//failure")
+    if (
+        root.find(".//testcase") is None
+        or root.find(".//error") is not None
+        or root.find(".//skipped") is not None
+    ):
+        return "ERROR", detail
+    if done.returncode == 0 and not failures:
+        return "SURVIVED", detail
+    for failure in failures:
+        message = failure.get("message", "")
+        if mutation.web:
+            assertion = failure.get("type") == "AssertionError" or message.startswith("expect(")
+        else:
+            assertion = message.startswith(
+                ("assert ", "AssertionError")
+            ) or "\nE       assert " in (failure.text or "")
+        if not assertion:
+            return "ERROR", message[:150]
+    if done.returncode == 1 and failures:
+        return "red", f"{len(failures)} assertion failure(s)"
+    return "ERROR", detail
+
+
+def run(mutation: Mutation) -> dict[str, object]:
+    path = ROOT / mutation.file
+    result = {**asdict(mutation), "result": "ERROR"}
+    try:
+        original = path.read_text(encoding="utf-8")
+        count = original.count(mutation.old)
+        if count != 1:
+            return {**result, "detail": f"pattern found {count} times"}
+        status, detail = _check(mutation)
+        if status != "SURVIVED":
+            return {**result, "detail": f"baseline: {detail}"}
+        try:
+            path.write_text(original.replace(mutation.old, mutation.new), encoding="utf-8")
+            status, detail = _check(mutation)
+        finally:
+            path.write_text(original, encoding="utf-8")
+        return {**result, "result": status, "detail": detail}
+    except (OSError, subprocess.TimeoutExpired, ET.ParseError) as error:
+        return {**result, "detail": str(error)}
 
 
 def main(argv: list[str]) -> int:
@@ -814,7 +871,7 @@ def main(argv: list[str]) -> int:
         ]
         lines += [f"| {r['name']} | {r['result']} | `{r['detail']}` |" for r in results]
         (REPORT / "oracle-mutations.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return 0 if all(r["result"] == "red" for r in results) else 1
+    return 0 if results and all(r["result"] == "red" for r in results) else 1
 
 
 if __name__ == "__main__":

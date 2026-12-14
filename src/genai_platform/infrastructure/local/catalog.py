@@ -30,9 +30,10 @@ class FileModelCatalog:
     def _read(self) -> Catalog:
         raw = self._path.read_bytes()
         try:
-            catalog = parse_catalog(yaml.safe_load(raw))
-        except yaml.YAMLError as error:
+            data = yaml.safe_load(raw)
+        except (yaml.YAMLError, ValueError, OverflowError, RecursionError) as error:
             raise CatalogError(f"{self._path.name} is not valid YAML: {error}") from error
+        catalog = parse_catalog(data)
         self._digest = hashlib.sha256(raw).hexdigest()
         return catalog
 

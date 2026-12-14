@@ -3,6 +3,7 @@ and how the gateway protects itself. Parsed and validated from plain data (no IO
 
 from __future__ import annotations
 
+import math
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -82,28 +83,48 @@ def _number(data: Mapping[str, Any], key: str, default: float, where: str) -> fl
     value = data.get(key, default)
     if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
         raise CatalogError(f"{where}.{key} must be a non-negative number")
-    return float(value)
+    try:
+        if math.isfinite(value):
+            return float(value)
+    except OverflowError:
+        pass
+    raise CatalogError(f"{where}.{key} must be finite")
+
+
+def _text(value: Any, where: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise CatalogError(f"{where} must be a non-empty string")
+    return value
+
+
+def _strings(value: Any, where: str) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
+        raise CatalogError(f"{where} must be a list of non-empty strings")
+    return value
 
 
 def _limit(data: Any, where: str) -> Limit | None:
-    if not data:
+    if data is None:
         return None
     body = _mapping(data, where)
     try:
-        return Limit(int(body["amount"]), int(body["window_seconds"]))
+        amount, window = body["amount"], body["window_seconds"]
+        if type(amount) is not int or type(window) is not int:
+            raise ValueError
+        return Limit(amount, window)
     except (KeyError, TypeError, ValueError) as error:
         raise CatalogError(f"{where} needs positive integer amount and window_seconds") from error
 
 
 def _model(name: str, body: Any) -> ModelSpec:
     spec = _mapping(body, f"models.{name}")
-    roles = spec.get("roles")
-    if not isinstance(roles, list) or not roles or not all(isinstance(r, str) for r in roles):
+    roles = _strings(spec.get("roles"), f"models.{name}.roles")
+    if not roles:
         raise CatalogError(f"models.{name}.roles must list the roles that may use it (or '*')")
     cost = _mapping(spec.get("cost", {}), f"models.{name}.cost")
     return ModelSpec(
         name,
-        str(spec.get("tier", "small")),
+        _text(spec.get("tier", "small"), f"models.{name}.tier"),
         _number(cost, "input_per_1k", 0.0, f"models.{name}.cost"),
         _number(cost, "output_per_1k", 0.0, f"models.{name}.cost"),
         frozenset(roles),
@@ -116,17 +137,18 @@ def parse_catalog(data: Any) -> Catalog:
     raw_models = _mapping(root.get("models"), "models")
     if not raw_models:
         raise CatalogError("models must not be empty")
-    models = {str(name): _model(str(name), body) for name, body in raw_models.items()}
+    models = {_text(name, "model name"): _model(name, body) for name, body in raw_models.items()}
     routing = _mapping(root.get("routing"), "routing")
-    default = str(routing.get("default", ""))
-    strategy = str(routing.get("strategy", "static"))
+    default = _text(routing.get("default", ""), "routing.default")
+    strategy = _text(routing.get("strategy", "static"), "routing.strategy")
     if strategy not in STRATEGIES:
         raise CatalogError(f"routing.strategy must be one of {STRATEGIES}")
-    metric = str(routing.get("metric", "latency"))
+    metric = _text(routing.get("metric", "latency"), "routing.metric")
     if metric not in OBJECTIVES:
         raise CatalogError(f"routing.metric must be one of {OBJECTIVES}")
-    cascade = tuple(str(m) for m in routing.get("cascade", list(models)))
-    small, large = str(routing.get("small", default)), str(routing.get("large", default))
+    cascade = tuple(_strings(routing.get("cascade", list(models)), "routing.cascade"))
+    small = _text(routing.get("small", default), "routing.small")
+    large = _text(routing.get("large", default), "routing.large")
     named = [("default", default), ("small", small), ("large", large)]
     for where, name in [*named, *(("cascade", m) for m in cascade)]:
         if name not in models:
@@ -156,9 +178,12 @@ def parse_catalog(data: Any) -> Catalog:
         raise CatalogError("attempts_per_model, breaker_failures and call_timeout_ms must be >= 1")
     if not 0 <= resilience.backoff_jitter <= 1 or resilience.breaker_reset_seconds <= 0:
         raise CatalogError("backoff_jitter must be in [0, 1] and breaker_reset_seconds > 0")
-    limits = _mapping(root.get("limits", {}) or {}, "limits")
+    limits = _mapping(root.get("limits", {}), "limits")
     usage = UsagePolicy(
         _limit(limits.get("tokens"), "limits.tokens"),
         _limit(limits.get("requests"), "limits.requests"),
     )
-    return Catalog(str(root.get("version", "0")), models, config, resilience, usage)
+    version = root.get("version", "0")
+    if type(version) is int:
+        version = str(version)
+    return Catalog(_text(version, "version"), models, config, resilience, usage)

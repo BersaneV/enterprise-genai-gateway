@@ -57,11 +57,12 @@ class AppConfigCatalog:
         body = out["Configuration"].read()
         if body:  # empty: no new version since the last poll
             try:
-                self._catalog = parse_catalog(yaml.safe_load(body))
-            except yaml.YAMLError as error:
+                data = yaml.safe_load(body)
+            except (yaml.YAMLError, ValueError, OverflowError, RecursionError) as error:
                 raise CatalogError(
                     f"AppConfig profile is not valid YAML or JSON: {error}"
                 ) from error
+            self._catalog = parse_catalog(data)
             log.info("model catalog from AppConfig: version %s", self._catalog.version)
         elif self._catalog is None:
             raise CatalogError("AppConfig returned no configuration for the first poll")

@@ -264,7 +264,15 @@ def test_the_catalog_comes_from_appconfig_and_follows_new_versions() -> None:
         stub.assert_no_pending_responses()
 
 
-def test_an_invalid_version_or_a_failed_poll_keeps_the_last_valid_catalog() -> None:
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        b"models: {}",
+        b"version: 2026-13-01",
+        catalog_text().replace(b"routing:", b"routing:\n  cascade: null"),
+    ],
+)
+def test_an_invalid_version_or_a_failed_poll_keeps_the_last_valid_catalog(invalid: bytes) -> None:
     client, now = appconfig_client(), [0.0]
     with Stubber(client) as stub:
         start(stub)
@@ -275,7 +283,7 @@ def test_an_invalid_version_or_a_failed_poll_keeps_the_last_valid_catalog() -> N
         )
         stub.add_response(
             "get_latest_configuration",
-            configuration(b"models: {}", "t3"),
+            configuration(invalid, "t3"),
             {"ConfigurationToken": "t2"},
         )
         stub.add_client_error(

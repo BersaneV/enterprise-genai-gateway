@@ -60,19 +60,20 @@ describe('the model that answered', () => {
     expect(line).not.toHaveTextContent(/fell back/)
   })
 
-  it('says when a fallback answered', async () => {
+  it.each(['granite4:3b', 'qwen3.5:4b'])('reports fallback only when the backup answered (answer by %s)', async (model) => {
     const route = { selected: 'qwen3.5:4b', strategy: 'static', complexity: null, cascade: ['granite4:3b'],
       reason: 'static routing: the catalog default', fallbacks: ['granite4:3b'] }
     vi.stubGlobal('fetch', vi.fn(async () => sse([
       ['plan', plan],
       ['sources', { citations: [citation], confidence: 0.9, confidence_label: 'high', grounded: true }],
-      ['done', done({ model: 'granite4:3b', route })],
+      ['done', done({ model, route })],
     ])))
     render(<App />)
     await ask()
     const line = await screen.findByLabelText('Model used')
-    expect(line).toHaveTextContent('Answered by granite4:3b')
-    expect(line).toHaveTextContent('fell back from qwen3.5:4b')
+    expect(line).toHaveTextContent(`Answered by ${model}`)
+    if (model === route.selected) expect(line).not.toHaveTextContent(/fell back/)
+    else expect(line).toHaveTextContent('fell back from qwen3.5:4b')
   })
 })
 
