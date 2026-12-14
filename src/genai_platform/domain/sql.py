@@ -105,7 +105,7 @@ _CALL = re.compile(r"((?:[A-Za-z_]\w*\s*\.\s*)*[A-Za-z_]\w*)\s*\(")
 _TABLE = re.compile(r"\b(?:from|join)\b\s*((?:\(\s*)*)([A-Za-z_][\w.]*)", re.IGNORECASE)
 _TABLE_SHORTHAND = re.compile(r"\btable\s+([A-Za-z_][\w.]*)", re.IGNORECASE)
 _SUBQUERY_START = frozenset(["select", "with", "values", "table"])
-_CTE = re.compile(r"\b([A-Za-z_]\w*)\s+as\s*\(", re.IGNORECASE)
+_CTE = re.compile(r"(?:with\s+|,\s*)([A-Za-z_]\w*)\s+as\s*\(", re.IGNORECASE)
 # `extract(year from col)`, `trim(both ' ' from col)`: that FROM is syntax, not a table.
 _SYNTAX_FROM = re.compile(r"\b(extract|trim|substring)\s*\(([^()]*?)\bfrom\b", re.IGNORECASE)
 _FROM = re.compile(r"\bfrom\b", re.IGNORECASE)
@@ -142,12 +142,31 @@ class UnsafeSqlError(ValueError):
 
 
 def _tables_read(scan: str) -> set[str]:
-    ctes = {c.lower() for c in _CTE.findall(scan)}
-    found = {t.lower() for t in _TABLE_SHORTHAND.findall(scan)}
-    for parens, name in _TABLE.findall(scan):
-        if not (parens and name.lower() in _SUBQUERY_START):  # `FROM (SELECT ...)`: own FROM
-            found.add(name.lower())
-    return {t.split(".")[-1] for t in found} - ctes
+    # Only top-level, complete non-recursive CTEs are visible aliases.
+    scan = re.sub(r"\s*\.\s*", ".", scan)  # whitespace around schema separators
+    visible: dict[str, int] = {}
+    start = 0
+    while match := _CTE.match(scan, start):
+        depth = 1
+        for end in range(match.end(), len(scan)):
+            depth += (scan[end] == "(") - (scan[end] == ")")
+            if depth == 0:
+                visible[match[1].lower()] = end
+                start = end + 1
+                while start < len(scan) and scan[start].isspace():
+                    start += 1
+                break
+        else:
+            raise UnsafeSqlError("unterminated CTE")
+    found = set()
+    for pattern in (_TABLE_SHORTHAND, _TABLE):
+        for ref in pattern.finditer(scan):
+            name = ref[pattern.groups].lower()
+            if pattern is _TABLE and ref[1] and name in _SUBQUERY_START:
+                continue
+            if ref.start() < visible.get(name, len(scan)):
+                found.add(name.split(".")[-1])
+    return found
 
 
 def _scan(statement: str) -> str:

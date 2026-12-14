@@ -51,14 +51,15 @@ class AppConfigCatalog:
                 **self._ids, RequiredMinimumPollIntervalInSeconds=self._poll
             )
             self._token = session["InitialConfigurationToken"]
-        out = self._appconfig.get_latest_configuration(ConfigurationToken=self._token)
+        token, self._token = self._token, None  # each poll consumes its token, even on failure
+        out = self._appconfig.get_latest_configuration(ConfigurationToken=token)
         self._token = out["NextPollConfigurationToken"]
         self._next_poll = self._clock() + int(out.get("NextPollIntervalInSeconds", self._poll))
         body = out["Configuration"].read()
         if body:  # empty: no new version since the last poll
             try:
                 data = yaml.safe_load(body)
-            except (yaml.YAMLError, ValueError, OverflowError, RecursionError) as error:
+            except Exception as error:  # PyYAML tag constructors can raise arbitrary errors
                 raise CatalogError(
                     f"AppConfig profile is not valid YAML or JSON: {error}"
                 ) from error

@@ -13,6 +13,8 @@ from genai_platform.domain.quota import Limit, UsagePolicy
 STRATEGIES = ("static", "content", "metric")
 OBJECTIVES = ("latency", "error_rate", "cost")
 ANY_ROLE = "*"
+MAX_WAIT_MS = 300_000
+MAX_WINDOW_SECONDS = 365 * 24 * 3600
 
 
 class CatalogError(ValueError):
@@ -111,9 +113,12 @@ def _limit(data: Any, where: str) -> Limit | None:
         amount, window = body["amount"], body["window_seconds"]
         if type(amount) is not int or type(window) is not int:
             raise ValueError
-        return Limit(amount, window)
+        limit = Limit(amount, window)
     except (KeyError, TypeError, ValueError) as error:
         raise CatalogError(f"{where} needs positive integer amount and window_seconds") from error
+    if window > MAX_WINDOW_SECONDS:
+        raise CatalogError(f"{where}.window_seconds cannot exceed one year")
+    return limit
 
 
 def _model(name: str, body: Any) -> ModelSpec:
@@ -176,6 +181,11 @@ def parse_catalog(data: Any) -> Catalog:
         or resilience.call_timeout_ms < 1
     ):
         raise CatalogError("attempts_per_model, breaker_failures and call_timeout_ms must be >= 1")
+    if (
+        max(resilience.backoff_base_ms, resilience.backoff_cap_ms, resilience.call_timeout_ms)
+        > MAX_WAIT_MS
+    ):
+        raise CatalogError("Backoff and call timeout cannot exceed five minutes")
     if not 0 <= resilience.backoff_jitter <= 1 or resilience.breaker_reset_seconds <= 0:
         raise CatalogError("backoff_jitter must be in [0, 1] and breaker_reset_seconds > 0")
     limits = _mapping(root.get("limits", {}), "limits")

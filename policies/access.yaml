@@ -11,3 +11,4 @@ roles:
 tables:
   security_controls: security-controls
   retention_schedule: records-management
+approvers: [compliance-analyst]

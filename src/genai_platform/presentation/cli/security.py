@@ -101,6 +101,8 @@ def demo(commands: SecurityCommands, reports: Path) -> int:
     from fastapi.testclient import TestClient  # noqa: PLC0415 - only the demo drives the app in process
 
     client = TestClient(commands.app())
+    login = client.post("/v1/auth/dev-token", json={"username": "caio"}).raise_for_status()
+    client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
     shots: dict[str, Any] = {}
     shots["demo-pii.json"] = client.post(
         "/v1/answers", json={"question": f"My email is ana.souza@corp.example. {QUESTION}"}

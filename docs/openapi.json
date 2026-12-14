@@ -597,6 +597,16 @@
               }
             }
           },
+          "403": {
+            "description": "Review access denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such review or approval.",
             "content": {
@@ -666,6 +676,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Review access denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             }
@@ -742,6 +762,16 @@
               }
             }
           },
+          "403": {
+            "description": "Review access denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such review or approval.",
             "content": {
@@ -804,6 +834,16 @@
                   },
                   "type": "array",
                   "title": "Response Pending Approvals V1 Approvals Get"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Review access denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             }
@@ -877,6 +917,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Review access denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             }

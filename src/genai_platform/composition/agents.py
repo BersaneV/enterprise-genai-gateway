@@ -131,7 +131,9 @@ def review_service(
         role=os.environ.get("AGENT_ROLE", "compliance-analyst"), prompts=prompts, sessions=sessions,
     )  # fmt: skip
     ttl = float(os.environ.get("APPROVAL_TTL_SECONDS", "3600"))
-    return ReviewService(runtime=runtime, audit=audit, approval_ttl_seconds=ttl)
+    return ReviewService(
+        runtime=runtime, audit=audit, approval_ttl_seconds=ttl, approvers=access_policy().approvers
+    )
 
 
 # --- servers ---

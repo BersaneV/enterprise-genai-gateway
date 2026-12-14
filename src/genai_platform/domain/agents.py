@@ -195,6 +195,7 @@ class AccessPolicy:
 
     roles: Mapping[str, frozenset[str]]
     tables: Mapping[str, str] = field(default_factory=dict)
+    approvers: frozenset[str] = frozenset()
 
     def allows(self, role: str, domain: str) -> bool:
         return domain in self.roles.get(role, frozenset())

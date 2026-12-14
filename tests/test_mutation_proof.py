@@ -1,6 +1,7 @@
 import signal
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import mutation_proof as proof
 import pytest
@@ -46,3 +47,19 @@ def test_missing_runner_is_a_command_error(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setattr(signal, "signal", lambda *_: None)
     assert proof.main(["probe"]) == 1
     assert path.read_text() == "original"
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("const a = ;", "ERROR"),
+        ("import './missing-r4'", "ERROR"),
+        ("import { test, expect } from 'vitest'; test('probe', () => expect(1).toBe(2))", "red"),
+    ],
+)
+def test_web_runner(source: str, expected: str) -> None:
+    with TemporaryDirectory(dir=proof.ROOT / "apps/web/src") as directory:
+        path = Path(directory) / "probe.test.ts"
+        path.write_text(source)
+        probe = proof.Mutation("web probe", "", "", "", str(path), web=True)
+        assert proof._check(probe)[0] == expected

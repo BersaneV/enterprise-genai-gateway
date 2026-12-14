@@ -57,6 +57,83 @@ class Mutation:
 
 MUTATIONS = [
     Mutation(
+        "r4: review ownership",
+        f"{SRC}/application/reviews.py",
+        "bool(who.roles) and who.subject == review.requester",
+        "bool(who.roles)",
+        "tests/test_gateway_round4.py -k review_permissions",
+    ),
+    Mutation(
+        "r4: approval filter",
+        f"{SRC}/application/reviews.py",
+        "if self._allowed(r, who)",
+        "if True",
+        "tests/test_gateway_round4.py -k review_permissions",
+    ),
+    Mutation(
+        "r4: approval claim",
+        f"{SRC}/application/reviews.py",
+        "self._authorize(review, who)\n                    if approval.status",
+        "if approval.status",
+        "tests/test_gateway_round4.py -k review_permissions",
+    ),
+    Mutation(
+        "r4: cte visibility",
+        f"{SRC}/domain/sql.py",
+        "ref.start() < visible.get(name, len(scan))",
+        'name.split(".")[-1] not in visible',
+        "tests/test_gateway_round4.py -k cte",
+    ),
+    Mutation(
+        "r4: local tags",
+        f"{SRC}/infrastructure/local/catalog.py",
+        "except Exception as error:",
+        "except yaml.YAMLError as error:",
+        "tests/test_gateway_round4.py -k tags",
+    ),
+    Mutation(
+        "r4: remote tags",
+        f"{SRC}/infrastructure/aws/appconfig.py",
+        "except Exception as error:",
+        "except yaml.YAMLError as error:",
+        "tests/test_gateway_round4.py -k tags",
+    ),
+    Mutation(
+        "r4: window bound",
+        f"{SRC}/domain/models.py",
+        "window > MAX_WINDOW_SECONDS",
+        "False",
+        "tests/test_gateway_round4.py -k bounds",
+    ),
+    Mutation(
+        "r4: backoff bound",
+        f"{SRC}/domain/models.py",
+        "> MAX_WAIT_MS",
+        "< 0",
+        "tests/test_gateway_round4.py -k bounds",
+    ),
+    Mutation(
+        "r4: poll recovery",
+        f"{SRC}/infrastructure/aws/appconfig.py",
+        "token, self._token = self._token, None",
+        "token = self._token",
+        "tests/test_gateway_round4.py -k poll",
+    ),
+    Mutation(
+        "r4: web load",
+        "tools/mutation_proof.py",
+        "if mutation.web " + "and any(",
+        "if False and any(",
+        "tests/test_mutation_proof.py -k web_runner",
+    ),
+    Mutation(
+        "r4: demo login",
+        f"{SRC}/presentation/cli/security.py",
+        'client.headers["Authorization"]',
+        'client.headers["Ignored"]',
+        "tests/test_gateway_round4.py -k security_demo",
+    ),
+    Mutation(
         "sql: function allowlist off",
         f"{SRC}/domain/sql.py",
         "if name not in _NOT_CALLS and name not in SAFE_FUNCTIONS:",
@@ -594,8 +671,16 @@ MUTATIONS = [
     Mutation(
         "web: the model used is not shown",
         "apps/web/src/components/Turn.tsx",
-        "{turn.status === 'done' && <ModelLine model={turn.model} route={turn.route} />}",
-        "{false && <ModelLine model={turn.model} route={turn.route} />}",
+        "<ModelLine model={turn.model} route={turn.route} />",
+        "null",
+        "Gateway",
+        web=True,
+    ),
+    Mutation(
+        "r4: web attributes fixed replies to a model",
+        "apps/web/src/components/Turn.tsx",
+        "!turn.blocked && !turn.clarification && turn.grounded && ",
+        "",
         "Gateway",
         web=True,
     ),
@@ -809,6 +894,13 @@ def _check(mutation: Mutation) -> tuple[str, str]:
         root.find(".//testcase") is None
         or root.find(".//error") is not None
         or root.find(".//skipped") is not None
+    ):
+        return "ERROR", detail
+    # Vitest reports a failed suite load as a synthetic test named after its file.
+    if mutation.web and any(
+        case.get("name") == suite.get("name") and case.find("failure") is not None
+        for suite in root.iter("testsuite")
+        for case in suite.findall("testcase")
     ):
         return "ERROR", detail
     if failures:

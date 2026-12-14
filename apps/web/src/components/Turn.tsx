@@ -224,7 +224,9 @@ export function Turn({
           )}
         </div>
       )}
-      {turn.status === 'done' && <ModelLine model={turn.model} route={turn.route} />}
+      {turn.status === 'done' && !turn.blocked && !turn.clarification && turn.grounded && (
+        <ModelLine model={turn.model} route={turn.route} />
+      )}
       {turn.status === 'done' && <Findings findings={turn.findings} />}
       {turn.citations.length > 0 && turn.grounded && <SourceList turn={turn} onOpen={onOpen} />}
     </article>

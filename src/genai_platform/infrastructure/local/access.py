@@ -14,4 +14,5 @@ def load_access(path: Path) -> AccessPolicy:
     return AccessPolicy(
         {role: frozenset(domains) for role, domains in data["roles"].items()},
         {table.lower(): domain for table, domain in (data.get("tables") or {}).items()},
+        frozenset(data.get("approvers", [])),
     )

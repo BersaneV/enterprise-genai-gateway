@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from genai_platform.application.ports import AgentRuntime, AuditLog
+from genai_platform.application.ports import AccessDeniedError, AgentRuntime, AuditLog
 from genai_platform.domain.agents import (
     ApprovalDecision,
     ApprovalRequest,
@@ -28,6 +28,7 @@ from genai_platform.domain.agents import (
     ToolCall,
 )
 from genai_platform.domain.governance import AuditEvent
+from genai_platform.domain.identity import Principal
 
 
 class UnknownReview(KeyError):  # noqa: N818
@@ -80,6 +81,7 @@ class ReviewService:
         *,
         runtime: AgentRuntime,
         audit: AuditLog,
+        approvers: frozenset[str] = frozenset(),
         approval_ttl_seconds: float = 3600.0,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -89,6 +91,7 @@ class ReviewService:
             approval_ttl_seconds,
             clock,
         )
+        self._approvers = approvers
         self._reviews: dict[str, ReviewRecord] = {}
         self._lock = threading.RLock()
 
@@ -135,15 +138,31 @@ class ReviewService:
         )
         return self._execute(review_id, lambda: self._runtime.start(task))
 
-    def get(self, review_id: str) -> ReviewRecord:
+    def _allowed(self, review: ReviewRecord, who: Principal | None) -> bool:
+        return (
+            who is None
+            or (bool(who.roles) and who.subject == review.requester)
+            or bool(who.roles & self._approvers)
+        )
+
+    def _authorize(self, review: ReviewRecord, who: Principal | None) -> None:
+        if who is not None and not self._allowed(review, who):
+            message = "Not permitted to access this review"
+            detail = {"kind": "review", "resource": review.id, "roles": sorted(who.roles)}
+            self._audit.record(AuditEvent("access_denied", who.subject, message, detail))
+            raise AccessDeniedError(message, kind="review", resource=review.id)
+
+    def get(self, review_id: str, who: Principal | None = None) -> ReviewRecord:
         self._expire()
         with self._lock:
             if review_id not in self._reviews:
                 raise UnknownReview(review_id)
-            return self._reviews[review_id]
+            review = self._reviews[review_id]
+            self._authorize(review, who)
+            return review
 
-    def cancel(self, review_id: str) -> ReviewRecord:
-        review = self.get(review_id)
+    def cancel(self, review_id: str, who: Principal | None = None) -> ReviewRecord:
+        review = self.get(review_id, who)
         if review.status in {RunStatus.RUNNING, RunStatus.AWAITING_APPROVAL}:
             self._runtime.cancel(review_id)  # a finished review has no run to stop or to refuse
         with self._lock:
@@ -163,13 +182,25 @@ class ReviewService:
 
     # --- approvals ---
 
-    def pending_approvals(self) -> list[ApprovalRecord]:
+    def pending_approvals(self, who: Principal | None = None) -> list[ApprovalRecord]:
         self._expire()
         with self._lock:
-            return [a for r in self._reviews.values() for a in r.approvals if a.status == "pending"]
+            return [
+                a
+                for r in self._reviews.values()
+                if self._allowed(r, who)
+                for a in r.approvals
+                if a.status == "pending"
+            ]
 
     def claim(
-        self, approval_id: str, *, approved: bool, decided_by: str, note: str = ""
+        self,
+        approval_id: str,
+        *,
+        approved: bool,
+        decided_by: str,
+        note: str = "",
+        who: Principal | None = None,
     ) -> tuple[str, ApprovalDecision]:
         """Record the decision (once, atomically); the caller then resumes the review."""
         self._expire()
@@ -178,6 +209,7 @@ class ReviewService:
                 for approval in review.approvals:
                     if approval.id != approval_id:
                         continue
+                    self._authorize(review, who)
                     if approval.status != "pending":
                         raise ApprovalAlreadyDecided(f"{approval_id} is already {approval.status}")
                     status = "approved" if approved else "denied"

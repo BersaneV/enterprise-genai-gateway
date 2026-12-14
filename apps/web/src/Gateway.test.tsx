@@ -50,6 +50,19 @@ beforeEach(() => logout())
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the model that answered', () => {
+  it.each([
+    ['Blocked by policy', { blocked: true }],
+    ['Needs more detail', { clarification: true }],
+    ['Not grounded', { grounded: false }],
+  ] as const)('omits model attribution for %s', async (label, flags) => {
+    const result = done({ ...flags, citations: [], prompt: '', model: 'backup' })
+    vi.stubGlobal('fetch', vi.fn(async () => sse([['done', result]])))
+    render(<App />)
+    await ask()
+    expect(await screen.findByText(label)).toBeInTheDocument()
+    expect(screen.queryByText(/Answered by/i)).not.toBeInTheDocument()
+  })
+
   it('names the model and why the gateway chose it', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => happy()))
     render(<App />)

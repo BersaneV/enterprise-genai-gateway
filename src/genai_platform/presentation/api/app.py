@@ -118,6 +118,7 @@ ACCESS_ERRORS: dict[int | str, dict[str, object]] = {
 }
 
 REVIEW_ERRORS: dict[int | str, dict[str, object]] = {
+    403: {"model": ErrorOut, "description": "Review access denied."},
     404: {"model": ErrorOut, "description": "No such review or approval."},
     409: {"model": ErrorOut, "description": "The approval was already decided."},
     503: {"model": ErrorOut, "description": "Compliance reviews are not configured."},
@@ -503,24 +504,24 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
         return ReviewOut.of(record)
 
     @app.get("/v1/reviews/{review_id}", responses=REVIEW_ERRORS, tags=["reviews"])
-    def read_review(review_id: str) -> ReviewOut:
+    def read_review(review_id: str, who: Who) -> ReviewOut:
         """Status, answer, the tool trail (agent, tool, arguments, outcome) and the approvals."""
         try:
-            return ReviewOut.of(_reviews().get(review_id))
+            return ReviewOut.of(_reviews().get(review_id, who))
         except UnknownReview as error:
             raise HTTPException(404, f"no review {review_id}") from error
 
     @app.post("/v1/reviews/{review_id}/cancel", responses=REVIEW_ERRORS, tags=["reviews"])
-    def cancel_review(review_id: str) -> ReviewOut:
+    def cancel_review(review_id: str, who: Who) -> ReviewOut:
         try:
-            return ReviewOut.of(_reviews().cancel(review_id))
+            return ReviewOut.of(_reviews().cancel(review_id, who))
         except UnknownReview as error:
             raise HTTPException(404, f"no review {review_id}") from error
 
     @app.get("/v1/approvals", responses=REVIEW_ERRORS, tags=["reviews"])
-    def pending_approvals() -> list[ApprovalOut]:
+    def pending_approvals(who: Who) -> list[ApprovalOut]:
         """What the agents want to do and wait for a human to allow."""
-        return [ApprovalOut.of(a) for a in _reviews().pending_approvals()]
+        return [ApprovalOut.of(a) for a in _reviews().pending_approvals(who)]
 
     @app.post(
         "/v1/approvals/{approval_id}/decision",
@@ -536,7 +537,7 @@ def create_app(  # noqa: PLR0913, PLR0915 - one closure per route
         try:
             review_id, decision = service.claim(
                 approval_id, approved=request.decision == "approve",
-                decided_by=who.subject if who else request.decided_by, note=request.note,
+                decided_by=who.subject if who else request.decided_by, note=request.note, who=who,
             )  # fmt: skip
         except UnknownApproval as error:
             raise HTTPException(404, f"no approval {approval_id}") from error
