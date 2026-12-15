@@ -21,7 +21,7 @@ services:
 
   phoenix:
     # Arize Phoenix: OpenTelemetry traces of every retrieval, LLM, tool and guardrail step.
-    image: arizephoenix/phoenix:version-22.2.0
+    image: arizephoenix/phoenix:version-23.0.0
     ports:
       - "127.0.0.1:6006:6006"  # UI and OTLP/HTTP
       - "127.0.0.1:4317:4317"  # OTLP/gRPC
